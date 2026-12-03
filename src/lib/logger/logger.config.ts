@@ -3,6 +3,25 @@ import { ulid } from 'ulid';
 
 const isProd = process.env.NODE_ENV === 'prod';
 
+/**
+ * 쿠키 로그. 세션 쿠키는 그 자체로 로그인 수단이라 운영에서는 이름만 남긴다.
+ * 'a=1; b=2' → 개발: 그대로, 운영: 'a=***; b=***'
+ */
+const maskCookies = (cookie: string): string =>
+  isProd
+    ? cookie
+        .split(';')
+        .map((part) => `${part.split('=')[0].trim()}=***`)
+        .join('; ')
+    : cookie;
+
+/** Set-Cookie 는 '이름=값; 속성...' 이라 앞의 이름=값만 가린다 */
+const maskSetCookie = (header: string | string[]): string | string[] => {
+  if (!isProd) return header;
+  const list = Array.isArray(header) ? header : [header];
+  return list.map((c) => c.replace(/^([^=]+)=[^;]*/, '$1=***'));
+};
+
 export const loggerConfig: Params = {
   assignResponse: true,
   pinoHttp: {
@@ -22,10 +41,26 @@ export const loggerConfig: Params = {
     },
     serializers: {
       req(req) {
-        return { id: req.id, method: req.method.toUpperCase(), url: req.url };
+        return {
+          id: req.id,
+          method: req.method.toUpperCase(),
+          url: req.url,
+          ...(req.headers.cookie && {
+            cookie: maskCookies(req.headers.cookie),
+          }),
+        };
       },
       res(res) {
-        return { statusCode: res.statusCode, headers: res.headers };
+        const headers = res.headers ?? {};
+        return {
+          statusCode: res.statusCode,
+          headers: {
+            ...headers,
+            ...(headers['set-cookie'] && {
+              'set-cookie': maskSetCookie(headers['set-cookie']),
+            }),
+          },
+        };
       },
     },
     customLogLevel: (_req, res, err) => {

@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsNotEmpty,
@@ -7,9 +8,11 @@ import {
   IsUrl,
   Max,
   Min,
+  ValidateIf,
   validateSync,
 } from 'class-validator';
-import { plainToInstance } from 'class-transformer';
+import { plainToInstance, Transform } from 'class-transformer';
+import { LlmProvider } from '@/config/namespace/llm.config.js';
 
 export enum NodeEnv {
   DEV = 'dev',
@@ -25,7 +28,13 @@ class EnvVariable {
   @IsInt()
   @Min(0)
   @Max(65535)
-  PORT: number = 3000;
+  PORT?: number; // 기본값 3000
+
+  @IsUrl({ require_tld: false, require_protocol: true })
+  APP_URL: string = 'http://localhost:3000';
+
+  @IsUrl({ require_tld: false, require_protocol: true })
+  FRONTEND_URL: string = 'http://localhost:5173';
 
   // --- Database ---
   @IsString()
@@ -42,9 +51,56 @@ class EnvVariable {
   DB_CA_PATH?: string;
 
   // --- anthropic ---
-  @IsString()
+  @IsEnum(LlmProvider)
+  LLM_PROVIDER: string;
+
+  @ValidateIf((env: EnvVariable) => env.LLM_PROVIDER === LlmProvider.ANTHROPIC)
   @IsNotEmpty()
-  ANTHROPIC_API_KEY: string;
+  @IsString()
+  ANTHROPIC_API_KEY?: string;
+
+  @ValidateIf((env: EnvVariable) => env.LLM_PROVIDER === LlmProvider.OPENAI)
+  @IsNotEmpty()
+  @IsString()
+  OPENAI_API_KEY?: string;
+
+  @ValidateIf((env: EnvVariable) => env.LLM_PROVIDER === LlmProvider.OPENROUTER)
+  @IsNotEmpty()
+  @IsString()
+  OPENROUTER_API_KEY?: string;
+
+  // --- oauth ---
+  @IsNotEmpty()
+  @IsString()
+  GOOGLE_CLIENT_ID: string;
+
+  @IsNotEmpty()
+  @IsString()
+  GOOGLE_CLIENT_SECRET: string;
+
+  // --- redis ---
+  @IsNotEmpty()
+  @IsString()
+  REDIS_HOST: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(65535)
+  REDIS_PORT: number = 6379;
+
+  @IsOptional()
+  @IsString()
+  REDIS_USERNAME?: string;
+
+  @IsOptional()
+  @IsString()
+  REDIS_PASSWORD?: string;
+
+  @IsOptional()
+  @Transform(({ obj, key }) => obj[key] === 'true' || obj[key] === true)
+  @IsBoolean()
+  REDIS_TLS?: boolean;
 }
 
 export function validate(config: Record<string, unknown>) {

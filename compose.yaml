@@ -18,8 +18,26 @@ services:
     networks:
       - backend
 
+  redis:
+    image: redis:8
+    ports:
+      - "6379:6379"
+    command: [ "redis-server", "--appendonly", "yes" ]
+    environment:
+      TZ: Asia/Seoul
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - redis-data:/data
+    networks:
+      - backend
+
 volumes:
   pg-data:
+  redis-data:
 
 networks:
   backend:

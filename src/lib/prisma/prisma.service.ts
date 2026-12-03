@@ -23,9 +23,11 @@ export class PrismaService
   ) {
     const adapter = new PrismaPg({
       connectionString: config.url,
-      ssl: {
-        ...(config.caPath && { ca: readFileSync(config.caPath, 'utf-8') }),
-      },
+      ...(config.caPath && {
+        ssl: {
+          ca: readFileSync(config.caPath, 'utf-8'),
+        },
+      }),
     });
     super({ adapter });
     this.dbUrl = new URL(config.url);
@@ -33,7 +35,7 @@ export class PrismaService
 
   async onModuleInit() {
     await this.$connect();
-    this.$queryRaw`SELECT 1`;
+    await this.$queryRaw`SELECT 1`;
     this.logger.info(
       {
         host: this.dbUrl.host,
