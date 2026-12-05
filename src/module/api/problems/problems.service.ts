@@ -3,8 +3,10 @@ import { PrismaService } from '@/lib/prisma/prisma.service.js';
 import type { Prisma } from '@/lib/prisma/generated/client.js';
 import type { Platform } from '@/lib/prisma/generated/enums.js';
 import type { ProblemListQuery } from './dto/problem-list.query.js';
-import { toDetail, toListItem } from './problem.mapper.js';
+import type { CreateAttemptBody } from './dto/create-attempt.body.js';
+import { toAttempt, toDetail, toListItem } from './problem.mapper.js';
 import type {
+  AttemptResponse,
   ProblemDetailResponse,
   ProblemListItemResponse,
 } from './type/problem.response.type.js';
@@ -80,8 +82,45 @@ export class ProblemsService {
     return toDetail(problem, userId ? (problem.attempts ?? []) : null);
   }
 
+  /** 내 풀이 기록을 남긴다. 목록·상세의 my 는 기록에서 계산하므로 바로 반영된다 */
+  async createAttempt(
+    platform: Platform,
+    externalId: string,
+    userId: string,
+    body: CreateAttemptBody,
+  ): Promise<AttemptResponse> {
+    const problem = await this.prisma.problem.findUnique({
+      where: { platform_externalId: { platform, externalId } },
+      select: { id: true },
+    });
+    if (!problem) throw new NotFoundException('문제를 찾을 수 없습니다');
+
+    const attempt = await this.prisma.attempt.create({
+      data: {
+        userId,
+        problemId: problem.id,
+        result: body.result,
+        language: body.language,
+        code: body.code,
+        memo: body.memo ?? '',
+        seconds: body.seconds ?? null,
+        blocker: body.blocker ?? null,
+      },
+    });
+    return toAttempt(attempt);
+  }
+
   private where(
-    { platform, q, tags, status }: ProblemListQuery,
+    {
+      platform,
+      q,
+      tags,
+      tagsMatch,
+      spiceMin,
+      spiceMax,
+      exclude,
+      status,
+    }: ProblemListQuery,
     userId: string | null,
   ): Prisma.ProblemWhereInput {
     const and: Prisma.ProblemWhereInput[] = [];
@@ -89,10 +128,21 @@ export class ProblemsService {
     if (q?.trim()) {
       and.push({ title: { contains: q.trim(), mode: 'insensitive' } });
     }
-    // 태그는 모두 가진 문제만
-    for (const slug of tags ?? []) {
-      and.push({ tags: { some: { tag: { slug } } } });
+    if (tags?.length) {
+      if (tagsMatch === 'any') {
+        // 하나라도 가진 문제
+        and.push({ tags: { some: { tag: { slug: { in: tags } } } } });
+      } else {
+        // 모두 가진 문제
+        for (const slug of tags) {
+          and.push({ tags: { some: { tag: { slug } } } });
+        }
+      }
     }
+    if (spiceMin !== undefined || spiceMax !== undefined) {
+      and.push({ spice: { gte: spiceMin, lte: spiceMax } });
+    }
+    if (exclude) and.push({ id: { not: exclude } });
     if (status) and.push(this.statusFilter(status, userId));
     return { AND: and };
   }
