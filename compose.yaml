@@ -1,43 +1,57 @@
+# 배포용 구성 (blue/green 무중단 배포). 앱 이미지는 GitHub Actions 가 빌드해 GHCR 에 올린다.
+# 직접 up 하지 말고 scripts/deploy.sh 를 쓴다. 수동 명령에는 항상 --env-file .env.prod 를 붙인다.
+include:
+  - path: docker/compose.infra.yaml
+    project_directory: .
+    env_file: .env.prod
+
+x-app-base: &app-base
+  image: ghcr.io/hyeongu01/algo-route-be-nestjs:${IMAGE_TAG:-main}
+  env_file:
+    - .env.prod
+  environment:
+    PORT: 3000
+  expose:
+    - '3000'
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+  stop_grace_period: 30s
+  networks:
+    - backend
+
 services:
-  db:
-    image: postgres:18
-    ports:
-      - "5432:5432"
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: 1234
-      POSTGRES_DB: mydb
-      TZ: Asia/Seoul
+  backend_blue:
+    <<: *app-base
+    deploy:
+      replicas: 2
+
+  backend_green:
+    <<: *app-base
+    deploy:
+      replicas: 2
+    profiles: ['green']
+
+  # DB 마이그레이션 (prisma migrate deploy). deploy.sh 가 새 색을 띄우기 전에 run --rm 으로 실행한다.
+  migrate:
+    <<: *app-base
+    command: ['./node_modules/.bin/prisma', 'migrate', 'deploy', '--config', 'prisma7.config.ts']
+    expose: []
+    restart: 'no'
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U postgres -d mydb" ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      disable: true
+    profiles: ['tools']
+
+  nginx:
+    image: nginx:1.29-alpine
+    ports:
+      - '8080:80'
     volumes:
-      - pg-data:/var/lib/postgresql
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./docker/nginx/active:/etc/nginx/active:ro
+    restart: unless-stopped
     networks:
       - backend
-
-  redis:
-    image: redis:8
-    ports:
-      - "6379:6379"
-    command: [ "redis-server", "--appendonly", "yes" ]
-    environment:
-      TZ: Asia/Seoul
-    healthcheck:
-      test: [ "CMD", "redis-cli", "ping" ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    volumes:
-      - redis-data:/data
-    networks:
-      - backend
-
-volumes:
-  pg-data:
-  redis-data:
-
-networks:
-  backend:

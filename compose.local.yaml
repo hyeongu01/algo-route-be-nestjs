@@ -1,0 +1,5 @@
+# 로컬 개발용 DB/Redis. 앱은 호스트에서 npm run start:dev 로 띄운다.
+#   docker compose -f compose.local.yaml up -d
+include:
+  - path: docker/compose.infra.yaml
+    project_directory: .

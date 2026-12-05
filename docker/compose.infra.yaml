@@ -1,0 +1,50 @@
+# PostgreSQL + Redis. 로컬(compose.local.yaml)과 배포(compose.yaml)가 include 로 함께 쓴다.
+# 계정 정보는 env 값으로 정한다. 비워 두면 로컬 기본값(postgres / 1234 / mydb)이 쓰인다.
+# 포트는 호스트의 127.0.0.1 에만 연다 (배포 서버에서도 외부에 노출되지 않는다).
+services:
+  db:
+    image: postgres:18
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-1234}
+      POSTGRES_DB: ${POSTGRES_DB:-mydb}
+      TZ: Asia/Seoul
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - pg-data:/var/lib/postgresql
+    restart: unless-stopped
+    networks:
+      - backend
+
+  redis:
+    image: redis:8
+    ports:
+      - "127.0.0.1:6379:6379"
+    # REDIS_PASSWORD 가 있으면 비밀번호를 건다
+    command: [ "redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-}" ]
+    environment:
+      TZ: Asia/Seoul
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    networks:
+      - backend
+
+volumes:
+  pg-data:
+  redis-data:
+
+networks:
+  backend:
