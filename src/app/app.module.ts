@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
-import { RouterModule } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR, RouterModule } from '@nestjs/core';
+import { ResponseInterceptor } from '@/common/response/response.interceptor.js';
+import { HttpExceptionFilter } from '@/common/response/http-exception.filter.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { PrismaModule } from '../lib/prisma/prisma.module.js';
@@ -8,11 +10,8 @@ import { LoggerModule } from 'nestjs-pino';
 import { loggerConfig } from '../lib/logger/logger.config.js';
 import { RedisModule } from '@/lib/redis/redis.module.js';
 import { AuthCoreModule } from '@/lib/auth/auth-core.module.js';
-import { ApiModule } from '@/module/api/api.module.js';
-import { AiApiModule } from '@/module/ai/ai-api.module.js';
-import { CmsModule } from '@/module/cms/cms.module.js';
 import { WebpageModule } from '@/module/webpage/webpage.module.js';
-import { routes } from './app.routes.js';
+import { apiGroups, routes } from './app.routes.js';
 
 @Module({
   imports: [
@@ -21,13 +20,16 @@ import { routes } from './app.routes.js';
     RedisModule,
     LoggerModule.forRoot(loggerConfig),
     AuthCoreModule,
-    ApiModule,
-    AiApiModule,
-    CmsModule,
+    ...apiGroups.map((group) => group.module),
     WebpageModule,
     RouterModule.register(routes),
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // 모든 HTTP 응답을 공용 형식으로: 정상은 인터셉터, 에러는 필터
+    { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
+    { provide: APP_FILTER, useClass: HttpExceptionFilter },
+  ],
 })
 export class AppModule {}

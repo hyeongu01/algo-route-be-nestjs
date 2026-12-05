@@ -5,7 +5,8 @@ import {
   NotFoundException,
   Param,
 } from '@nestjs/common';
-import { Public } from '@nestjs/authentication';
+import { Public } from '@/lib/auth/decorators/public.decorator.js';
+import { RawResponse } from '@/common/response/raw-response.decorator.js';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -20,6 +21,7 @@ const NAME_PATTERN = /^[a-z0-9-]+$/i;
  * (/webpage prefix 는 app.routes.ts 의 RouterModule 이 붙인다)
  */
 @Public()
+@RawResponse() // HTML 을 그대로 보낸다
 @Controller('html')
 export class WebpageController {
   @Get(':name')

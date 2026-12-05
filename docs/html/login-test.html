@@ -74,7 +74,7 @@
   <div class="card">
     <label for="api">API 서버 주소</label>
     <input id="api" value="http://localhost:3000">
-    <p class="hint">Google Console 리디렉션 URI: <code>{API}/api/auth/oidc/google/callback</code></p>
+    <p class="hint">Google Console 리디렉션 URI: <code>{API}/api/v1/auth/oidc/google/callback</code></p>
   </div>
 
   <div class="card">
@@ -123,24 +123,25 @@
 
   async function loadMe() {
     try {
-      const { res, body } = await call('GET', '/api/auth/me');
-      show('GET /api/auth/me', res.status, body);
+      const { res, body } = await call('GET', '/api/v1/users/me');
+      show('GET /api/v1/users/me', res.status, body);
       if (res.ok) {
+        const user = body.data; // 공용 응답 형식: { statusCode, timestamp, message, data }
         $('user').innerHTML = '';
         const wrap = document.createElement('div');
         wrap.className = 'user';
-        if (body.picture) {
+        if (user.picture) {
           const img = document.createElement('img');
-          img.src = body.picture;
+          img.src = user.picture;
           img.alt = '';
           img.referrerPolicy = 'no-referrer';
           wrap.append(img);
         }
         const info = document.createElement('div');
         const name = document.createElement('strong');
-        name.textContent = body.name ?? '(이름 없음)';
+        name.textContent = user.name;
         const email = document.createElement('span');
-        email.textContent = `${body.email ?? ''} · id ${body.id}`;
+        email.textContent = `${user.email} · id ${user.id}`;
         info.append(name, email);
         wrap.append(info);
         $('user').append(wrap);
@@ -148,26 +149,26 @@
         $('user').textContent = '로그인되어 있지 않아요.';
       }
     } catch (error) {
-      show('GET /api/auth/me', '요청 실패', `${error}\n\nAPI 서버가 떠 있는지, 이 페이지가 FRONTEND_URL(기본 http://localhost:5173)에서 열렸는지 확인하세요.`);
+      show('GET /api/v1/users/me', '요청 실패', `${error}\n\nAPI 서버가 떠 있는지, 이 페이지가 FRONTEND_URL(기본 http://localhost:5173)에서 열렸는지 확인하세요.`);
     }
   }
 
   // 로그인은 fetch 가 아니라 주소 이동이어야 한다 (Google 화면으로 리다이렉트되므로)
   $('login').addEventListener('click', () => {
     const redirectTo = encodeURIComponent(location.pathname);
-    location.href = `${api()}/api/auth/oidc/google/login?redirectTo=${redirectTo}`;
+    location.href = `${api()}/api/v1/auth/oidc/google/login?redirectTo=${redirectTo}`;
   });
 
   $('me').addEventListener('click', loadMe);
 
   $('logout').addEventListener('click', async () => {
     try {
-      const { res, body } = await call('POST', '/api/auth/logout');
-      show('POST /api/auth/logout', res.status, body);
+      const { res, body } = await call('POST', '/api/v1/auth/logout');
+      show('POST /api/v1/auth/logout', res.status, body);
       showStatus(res.ok ? 'ok' : 'bad', res.ok ? '로그아웃했어요.' : '로그아웃 실패 (세션이 없을 수 있어요).');
       await loadMe();
     } catch (error) {
-      show('POST /api/auth/logout', '요청 실패', String(error));
+      show('POST /api/v1/auth/logout', '요청 실패', String(error));
     }
   });
 

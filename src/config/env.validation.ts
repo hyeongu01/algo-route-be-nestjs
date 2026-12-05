@@ -13,6 +13,7 @@ import {
 } from 'class-validator';
 import { plainToInstance, Transform } from 'class-transformer';
 import { LlmProvider } from '@/config/namespace/llm.config.js';
+import { parseOrigins } from '@/config/namespace/cors.config.js';
 
 export enum NodeEnv {
   DEV = 'dev',
@@ -35,6 +36,14 @@ class EnvVariable {
 
   @IsUrl({ require_tld: false, require_protocol: true })
   FRONTEND_URL: string = 'http://localhost:5173';
+
+  /** 쉼표로 여러 개. 비우면 모든 origin 허용 */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? parseOrigins(value) : value,
+  )
+  @IsUrl({ require_tld: false, require_protocol: true }, { each: true })
+  CORS_ORIGINS?: string[];
 
   // --- Database ---
   @IsString()
