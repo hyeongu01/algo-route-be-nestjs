@@ -7,7 +7,8 @@
 # 흐름:
 #   0) 이미지 pull 후 revision 라벨 확인. 현재 활성 색과 같으면 종료 (--force 로 무시)
 #   1) 현재 활성 색 파악 (docker/nginx/active/upstream.conf)
-#   2) DB 마이그레이션 (prisma migrate deploy)
+#   2) 인프라(db/redis/nginx) 설정 변경 반영 + DB 마이그레이션 (prisma migrate deploy)
+#        .env.prod 의 REDIS_PASSWORD 등이 바뀌었으면 해당 컨테이너를 다시 만든다 (바뀐 게 없으면 그대로)
 #        ★ 이전 색이 아직 트래픽을 받는 중에 적용된다. 마이그레이션은 이전 버전과도 호환되게 짤 것
 #          (컬럼 삭제·이름 변경은 두 번에 나눠 배포)
 #   3) 반대 색을 새 이미지로 기동
@@ -129,6 +130,17 @@ wait_for_health() {
   done
 }
 
+# 헬스체크 실패 원인을 보이도록 컨테이너 상태와 최근 로그를 출력한다. (환경변수 검증 실패 등)
+dump_failure() {
+  local service="$1" profile="$2"
+  err "$service 컨테이너 상태:"
+  # shellcheck disable=SC2086
+  $COMPOSE $profile ps -a "$service" >&2 || true
+  err "$service 최근 로그:"
+  # shellcheck disable=SC2086
+  $COMPOSE $profile logs --no-color --tail 80 "$service" >&2 || true
+}
+
 migrate() {
   log "DB 마이그레이션 (prisma migrate deploy)..."
   # depends_on 으로 db/redis 가 healthy 가 될 때까지 기다린 뒤 실행된다.
@@ -166,7 +178,11 @@ if [ -z "$($COMPOSE ps -q "$NGINX_SVC")" ]; then
 
   migrate || exit 1
   $COMPOSE up -d
-  wait_for_health "backend_blue" "" || { err "최초 기동 실패"; exit 1; }
+  if ! wait_for_health "backend_blue" ""; then
+    dump_failure "backend_blue" ""
+    err "최초 기동 실패 (컨테이너는 남겨 둠: $COMPOSE logs -f backend_blue)"
+    exit 1
+  fi
   sleep 2
   smoke_test || { err "최초 기동 스모크 테스트 실패"; exit 1; }
   log "🎉 최초 기동 성공: blue 활성 ($IMAGE_TAG)"
@@ -202,7 +218,12 @@ fi
 
 log "현재 활성: $CURRENT  →  새로 배포: $NEXT ($IMAGE_TAG)"
 
-# ── 2) DB 마이그레이션 ────────────────────────────────────────
+# ── 2) 인프라 설정 반영 + DB 마이그레이션 ─────────────────────
+# .env.prod 의 POSTGRES_* / REDIS_PASSWORD 나 compose 설정이 바뀌었으면 db/redis/nginx 를 다시 만든다.
+# 바뀐 게 없으면 아무것도 하지 않는다. (다시 만들 때는 몇 초간 해당 서비스가 끊긴다)
+log "인프라(db, redis, nginx) 설정 반영..."
+$COMPOSE up -d --wait db redis nginx
+
 migrate || exit 1
 
 # ── 3) 새 색 기동 ─────────────────────────────────────────────
@@ -213,8 +234,7 @@ $COMPOSE $NEXT_PROFILE up -d --force-recreate --no-deps "$NEXT_SVC"
 # ── 4) 새 색 헬스체크 (전환 전!) ──────────────────────────────
 if ! wait_for_health "$NEXT_SVC" "$NEXT_PROFILE"; then
   err "$NEXT_SVC 헬스체크 실패 → 배포 취소 ($CURRENT 유지)"
-  # shellcheck disable=SC2086
-  $COMPOSE $NEXT_PROFILE logs --tail 50 "$NEXT_SVC" || true
+  dump_failure "$NEXT_SVC" "$NEXT_PROFILE"
   # shellcheck disable=SC2086
   $COMPOSE $NEXT_PROFILE rm -sf "$NEXT_SVC" || true
   exit 1

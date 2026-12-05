@@ -3,7 +3,8 @@
 #
 # [Secrets]  GitHub → Settings → Secrets and variables → Actions
 #   SSH_HOST   필수  배포 서버 IP 또는 도메인
-#   SSH_USER   필수  SSH 계정 (docker 그룹에 속해 있어야 한다)
+#   SSH_USER   필수  SSH 계정 (예: ubuntu). 비밀번호 없이 sudo 를 쓸 수 있어야 한다
+#                    서버 작업(git pull, docker, deploy.sh)은 모두 sudo -n 으로 root 가 실행한다
 #   SSH_KEY    필수  SSH 개인키 전문 (-----BEGIN ... KEY----- 부터 끝 개행까지)
 #   SSH_PORT   선택  미등록 시 22
 #
@@ -11,7 +12,7 @@
 #   APP_DIR    필수  서버의 레포 체크아웃 경로 (예: /home/ubuntu/algo-route-be-nestjs)
 #
 # [서버 사전 준비] (최초 1회)
-#   - Docker, Docker Compose 설치, 배포 계정을 docker 그룹에 추가
+#   - Docker, Docker Compose 설치 (배포는 root 로 돌므로 docker 그룹 설정은 필요 없다)
 #   - APP_DIR 에 이 레포를 clone 하고 .env.prod 작성 (.env.example 참고)
 #   - 호스트 nginx(SSL 종료)에서 127.0.0.1:8080 으로 프록시
 #
@@ -114,11 +115,13 @@ jobs:
             set -e
             cd "$APP_DIR"
 
+            # 서버 작업은 모두 root 로 한다. (sudo -n: 비밀번호를 묻지 않고, 필요하면 바로 실패)
             # 토큰은 이 명령에만 쓰이고 git config 에 저장되지 않는다.
             AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-            git -c http.extraheader="Authorization: Basic $AUTH" pull --ff-only origin "$DEPLOY_BRANCH"
+            sudo -n git -c http.extraheader="Authorization: Basic $AUTH" pull --ff-only origin "$DEPLOY_BRANCH"
 
-            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
-            printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+            # GHCR 로그인 정보는 root 의 docker 설정에 저장된다. 끝나면 지운다.
+            trap 'sudo -n docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+            printf '%s' "$GH_TOKEN" | sudo -n docker login ghcr.io -u "$GH_ACTOR" --password-stdin
 
-            bash ./scripts/deploy.sh --tag "$IMAGE_TAG"
+            sudo -n bash ./scripts/deploy.sh --tag "$IMAGE_TAG"
