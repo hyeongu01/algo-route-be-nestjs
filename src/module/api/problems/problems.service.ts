@@ -1,16 +1,22 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '@/lib/prisma/prisma.service.js';
 import type { Prisma } from '@/lib/prisma/generated/client.js';
-import type { Platform } from '@/lib/prisma/generated/enums.js';
+import type { Platform, SpiceVoteValue } from '@/lib/prisma/generated/enums.js';
 import type { ProblemListQuery } from './dto/problem-list.query.js';
 import type { CreateAttemptBody } from './dto/create-attempt.body.js';
 import { toAttempt, toDetail, toListItem } from './problem.mapper.js';
 import type {
   AttemptResponse,
   ProblemDetailResponse,
+  SpiceVoteResponse,
   ProblemListItemResponse,
 } from './type/problem.response.type.js';
 import { Paginated } from '@/common/pagination/paginated.js';
+import { tagsWhere } from '@/lib/problem/tag-filter.query.js';
 
 const ORDER_BY: Record<
   ProblemListQuery['sort'],
@@ -52,13 +58,18 @@ export class ProblemsService {
               select: { result: true, createdAt: true },
               orderBy: { createdAt: 'desc' },
             },
+            spiceVotes: { where: { userId }, select: { vote: true } },
           }),
         },
       }),
     ]);
 
     const items = problems.map((problem) =>
-      toListItem(problem, userId ? (problem.attempts ?? []) : null),
+      toListItem(
+        problem,
+        userId ? (problem.attempts ?? []) : null,
+        problem.spiceVotes?.[0]?.vote ?? null,
+      ),
     );
     return Paginated.of(items, query, total);
   }
@@ -74,12 +85,17 @@ export class ProblemsService {
         tags: TAGS,
         ...(userId && {
           attempts: { where: { userId }, orderBy: { createdAt: 'desc' } },
+          spiceVotes: { where: { userId }, select: { vote: true } },
         }),
       },
     });
     if (!problem) throw new NotFoundException('문제를 찾을 수 없습니다');
 
-    return toDetail(problem, userId ? (problem.attempts ?? []) : null);
+    return toDetail(
+      problem,
+      userId ? (problem.attempts ?? []) : null,
+      problem.spiceVotes?.[0]?.vote ?? null,
+    );
   }
 
   /** 내 풀이 기록을 남긴다. 목록·상세의 my 는 기록에서 계산하므로 바로 반영된다 */
@@ -89,16 +105,12 @@ export class ProblemsService {
     userId: string,
     body: CreateAttemptBody,
   ): Promise<AttemptResponse> {
-    const problem = await this.prisma.problem.findUnique({
-      where: { platform_externalId: { platform, externalId } },
-      select: { id: true },
-    });
-    if (!problem) throw new NotFoundException('문제를 찾을 수 없습니다');
+    const problemId = await this.findProblemId(platform, externalId);
 
     const attempt = await this.prisma.attempt.create({
       data: {
         userId,
-        problemId: problem.id,
+        problemId,
         result: body.result,
         language: body.language,
         code: body.code,
@@ -108,6 +120,50 @@ export class ProblemsService {
       },
     });
     return toAttempt(attempt);
+  }
+
+  /**
+   * 체감 맵기 투표. 풀이 기록(통과·실패 모두)이 있어야 한다. 다시 보내면 덮어쓴다.
+   * 기록이 없으면 403 (error.code: no_attempts)
+   */
+  async voteSpice(
+    platform: Platform,
+    externalId: string,
+    userId: string,
+    vote: SpiceVoteValue,
+  ): Promise<SpiceVoteResponse> {
+    const problemId = await this.findProblemId(platform, externalId);
+
+    const attempted = await this.prisma.attempt.findFirst({
+      where: { userId, problemId },
+      select: { id: true },
+    });
+    if (!attempted) {
+      throw new ForbiddenException({
+        message: '풀이 기록이 있는 문제에만 투표할 수 있습니다',
+        errorCode: 'no_attempts',
+      });
+    }
+
+    const saved = await this.prisma.spiceVote.upsert({
+      where: { userId_problemId: { userId, problemId } },
+      create: { userId, problemId, vote },
+      update: { vote },
+      select: { vote: true },
+    });
+    return { vote: saved.vote };
+  }
+
+  private async findProblemId(
+    platform: Platform,
+    externalId: string,
+  ): Promise<string> {
+    const problem = await this.prisma.problem.findUnique({
+      where: { platform_externalId: { platform, externalId } },
+      select: { id: true },
+    });
+    if (!problem) throw new NotFoundException('문제를 찾을 수 없습니다');
+    return problem.id;
   }
 
   private where(
@@ -128,17 +184,7 @@ export class ProblemsService {
     if (q?.trim()) {
       and.push({ title: { contains: q.trim(), mode: 'insensitive' } });
     }
-    if (tags?.length) {
-      if (tagsMatch === 'any') {
-        // 하나라도 가진 문제
-        and.push({ tags: { some: { tag: { slug: { in: tags } } } } });
-      } else {
-        // 모두 가진 문제
-        for (const slug of tags) {
-          and.push({ tags: { some: { tag: { slug } } } });
-        }
-      }
-    }
+    and.push(...tagsWhere({ tags, tagsMatch }));
     if (spiceMin !== undefined || spiceMax !== undefined) {
       and.push({ spice: { gte: spiceMin, lte: spiceMax } });
     }

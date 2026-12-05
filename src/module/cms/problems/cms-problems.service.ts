@@ -1,3 +1,4 @@
+import { tagsWhere } from '@/lib/problem/tag-filter.query.js';
 import {
   BadRequestException,
   ConflictException,
@@ -215,7 +216,7 @@ export class CmsProblemsService {
         ],
       });
     }
-    if (query.tag) and.push({ tags: { some: { tag: { slug: query.tag } } } });
+    and.push(...tagsWhere(query));
     const empty = (
       field: 'summary' | 'constraints',
     ): Prisma.ProblemWhereInput => ({

@@ -1,6 +1,7 @@
 import { DateResponse } from '@/common/type/date.response.type.js';
 import { parseProblemMeta } from '@/lib/problem/problem-meta.js';
 import type { Attempt, Problem, Tag } from '@/lib/prisma/generated/client.js';
+import type { SpiceVoteValue } from '@/lib/prisma/generated/enums.js';
 import type { MyStatus } from './dto/problem-list.query.js';
 import type {
   AttemptResponse,
@@ -15,10 +16,11 @@ type AttemptSummary = Pick<Attempt, 'result' | 'createdAt'>;
 
 /**
  * 풀이 기록으로 상태를 정한다. 통과가 한 번이라도 있으면 solved.
- * attempts 는 최신순이어야 한다.
+ * attempts 는 최신순이어야 한다. vote: 내 체감 맵기 투표 (없으면 null)
  */
 export function toMyStatus(
   attempts: AttemptSummary[],
+  vote: SpiceVoteValue | null = null,
 ): MyProblemStatusResponse {
   let status: MyStatus = 'unsolved';
   if (attempts.some((a) => a.result === 'solved')) status = 'solved';
@@ -30,6 +32,7 @@ export function toMyStatus(
     lastAttemptedAt: attempts[0]
       ? DateResponse.from(attempts[0].createdAt)
       : null,
+    myVote: vote,
   };
 }
 
@@ -56,24 +59,26 @@ function toProblemFields(problem: ProblemWithTags): ProblemFields {
   };
 }
 
-/** attempts: 로그인 사용자의 이 문제 기록(최신순). 비로그인이면 null */
+/** attempts: 로그인 사용자의 이 문제 기록(최신순). 비로그인이면 null. vote: 내 투표 */
 export function toListItem(
   problem: ProblemWithTags,
   attempts: AttemptSummary[] | null,
+  vote: SpiceVoteValue | null = null,
 ): ProblemListItemResponse {
   return {
     ...toProblemFields(problem),
-    my: attempts ? toMyStatus(attempts) : null,
+    my: attempts ? toMyStatus(attempts, vote) : null,
   };
 }
 
-/** attempts: 로그인 사용자의 이 문제 기록 전체(최신순). 비로그인이면 null */
+/** attempts: 로그인 사용자의 이 문제 기록 전체(최신순). 비로그인이면 null. vote: 내 투표 */
 export function toDetail(
   problem: ProblemWithTags,
   attempts: Attempt[] | null,
+  vote: SpiceVoteValue | null = null,
 ): ProblemDetailResponse {
   const my: MyProblemRecordResponse | null = attempts
-    ? Object.assign(toMyStatus(attempts), {
+    ? Object.assign(toMyStatus(attempts, vote), {
         attempts: attempts.map(toAttempt),
       })
     : null;

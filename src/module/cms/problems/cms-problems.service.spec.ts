@@ -7,6 +7,7 @@ import { Prisma } from '@/lib/prisma/generated/client.js';
 import type { PrismaService } from '@/lib/prisma/prisma.service.js';
 import { CmsProblemsService } from './cms-problems.service.js';
 import type { CreateProblemBody } from './dto/problem.body.js';
+import { CmsProblemListQuery } from './dto/cms-problem-list.query.js';
 
 const prismaError = (code: string) =>
   new Prisma.PrismaClientKnownRequestError(code, {
@@ -197,5 +198,31 @@ describe('CmsProblemsService.remove', () => {
     const { service, prisma } = setup();
     prisma.problem.delete.mockRejectedValue(prismaError('P2025'));
     await expect(service.remove('x')).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('CmsProblemsService.list 태그 필터', () => {
+  it('사용자 목록과 같은 tags + tagsMatch 로 거른다', async () => {
+    const prisma = {
+      problem: {
+        count: vi.fn().mockResolvedValue(0),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    };
+    const service = new CmsProblemsService(prisma as unknown as PrismaService);
+
+    await service.list(
+      Object.assign(new CmsProblemListQuery(), {
+        tags: ['dp', 'greedy'],
+        tagsMatch: 'any',
+      }),
+    );
+
+    expect(prisma.problem.count).toHaveBeenCalledWith({
+      where: {
+        AND: [{ tags: { some: { tag: { slug: { in: ['dp', 'greedy'] } } } } }],
+      },
+    });
   });
 });

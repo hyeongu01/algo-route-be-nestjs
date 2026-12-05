@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '@/lib/prisma/prisma.service.js';
 import { ProblemsService } from './problems.service.js';
 import type { CreateAttemptBody } from './dto/create-attempt.body.js';
@@ -173,5 +173,105 @@ describe('ProblemsService.list 필터', () => {
     const { conditionsOf } = setupList();
 
     expect(await conditionsOf({})).toEqual([]);
+  });
+});
+
+describe('ProblemsService.voteSpice', () => {
+  function setupVote({
+    problem = { id: 'p1' } as { id: string } | null,
+    attempted = true,
+  } = {}) {
+    const prisma = {
+      problem: { findUnique: vi.fn().mockResolvedValue(problem) },
+      attempt: {
+        findFirst: vi.fn().mockResolvedValue(attempted ? { id: 'a1' } : null),
+      },
+      spiceVote: {
+        upsert: vi.fn(({ update }: { update: { vote: string } }) =>
+          Promise.resolve({ vote: update.vote }),
+        ),
+      },
+    };
+    const service = new ProblemsService(prisma as unknown as PrismaService);
+    return { service, prisma };
+  }
+
+  it('기록이 있으면 저장하고, 같은 사용자·문제는 덮어쓴다 (upsert)', async () => {
+    const { service, prisma } = setupVote();
+
+    await expect(
+      service.voteSpice('leetcode', 'two-sum', 'u1', 'harder'),
+    ).resolves.toEqual({ vote: 'harder' });
+    expect(prisma.attempt.findFirst).toHaveBeenCalledWith({
+      where: { userId: 'u1', problemId: 'p1' },
+      select: { id: true },
+    });
+    expect(prisma.spiceVote.upsert).toHaveBeenCalledWith({
+      where: { userId_problemId: { userId: 'u1', problemId: 'p1' } },
+      create: { userId: 'u1', problemId: 'p1', vote: 'harder' },
+      update: { vote: 'harder' },
+      select: { vote: true },
+    });
+  });
+
+  it('풀이 기록이 없으면 403 no_attempts 이고 저장하지 않는다', async () => {
+    const { service, prisma } = setupVote({ attempted: false });
+
+    const error = await service
+      .voteSpice('leetcode', 'two-sum', 'u1', 'fit')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect((error as ForbiddenException).getResponse()).toMatchObject({
+      errorCode: 'no_attempts',
+    });
+    expect(prisma.spiceVote.upsert).not.toHaveBeenCalled();
+  });
+
+  it('없는 문제면 404', async () => {
+    const { service } = setupVote({ problem: null });
+
+    await expect(
+      service.voteSpice('leetcode', 'nope', 'u1', 'fit'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('ProblemsService.list 내 투표', () => {
+  it('로그인했으면 내 투표만 불러와 my.myVote 로 내보낸다', async () => {
+    const row = {
+      id: 'p1',
+      platform: 'leetcode',
+      externalId: 'two-sum',
+      title: 'Two Sum',
+      url: 'https://leetcode.com/problems/two-sum/',
+      spice: 1,
+      summary: null,
+      constraints: null,
+      meta: { questionId: 1, difficulty: 'easy', isPaidOnly: false },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      tags: [],
+      attempts: [{ result: 'solved', createdAt: new Date() }],
+      spiceVotes: [{ vote: 'easier' }],
+    };
+    const prisma = {
+      problem: {
+        count: vi.fn().mockResolvedValue(1),
+        findMany: vi.fn().mockResolvedValue([row]),
+      },
+      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    };
+    const service = new ProblemsService(prisma as unknown as PrismaService);
+
+    const page = await service.list(new ProblemListQuery(), 'u1');
+
+    expect(page.items[0].my?.myVote).toBe('easier');
+    expect(prisma.problem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          spiceVotes: { where: { userId: 'u1' }, select: { vote: true } },
+        }),
+      }),
+    );
   });
 });

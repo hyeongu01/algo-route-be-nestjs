@@ -73,10 +73,11 @@ export class ErrorDetail {
   code?: string;
 
   @ApiPropertyOptional({
-    description: '추가 정보. 입력값 검증 실패면 항목별 메시지 배열',
+    type: [String],
+    description: '입력값 검증 실패일 때만 있다. 항목별 메시지 배열',
     example: ['email must be an email'],
   })
-  details?: unknown;
+  details?: string[];
 }
 
 /** 에러 응답 (4xx, 5xx) */

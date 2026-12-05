@@ -43,7 +43,12 @@ describe('toMyStatus', () => {
       status: 'unsolved',
       attemptCount: 0,
       lastAttemptedAt: null,
+      myVote: null,
     });
+  });
+
+  it('내 체감 맵기 투표를 myVote 로', () => {
+    expect(toMyStatus([attempt({})], 'harder').myVote).toBe('harder');
   });
 
   it('통과가 없으면 failed', () => {
@@ -109,5 +114,11 @@ describe('toDetail', () => {
 
   it('비로그인이면 my 는 null', () => {
     expect(toDetail(leetcode, null).my).toBeNull();
+  });
+
+  it('내 투표를 my.myVote 로', () => {
+    expect(toDetail(leetcode, [attempt({})], 'easier').my?.myVote).toBe(
+      'easier',
+    );
   });
 });

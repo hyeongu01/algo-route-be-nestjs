@@ -54,6 +54,7 @@ model User {
 
   identities UserIdentity[]
   attempts   Attempt[]
+  spiceVotes SpiceVote[]
 
   @@map("user")
 }
@@ -100,8 +101,9 @@ model Problem {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tags     ProblemTag[]
-  attempts Attempt[]
+  tags       ProblemTag[]
+  attempts   Attempt[]
+  spiceVotes SpiceVote[]
 
   @@unique([platform, externalId])
   @@index([spice])
@@ -169,4 +171,27 @@ model Attempt {
   @@index([userId, problemId, createdAt])
   @@index([problemId])
   @@map("attempt")
+}
+
+/// 체감 맵기 투표. 푼 기록(통과·실패 모두)이 있는 사용자만 문제마다 하나 남기고, 다시 보내면 덮어쓴다
+enum SpiceVoteValue {
+  easier
+  fit
+  harder
+}
+
+model SpiceVote {
+  userId    String         @map("user_id") @db.Char(26)
+  problemId String         @map("problem_id") @db.Char(26)
+  vote      SpiceVoteValue
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, problemId])
+  /// 문제별 집계 (CMS 감사)
+  @@index([problemId])
+  @@map("spice_vote")
 }

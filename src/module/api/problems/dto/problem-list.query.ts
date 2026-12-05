@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   IsEnum,
   IsIn,
@@ -10,29 +10,17 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { PageQuery } from '@/common/pagination/page.query.js';
+import { TagFilterPageQuery } from '@/lib/problem/tag-filter.query.js';
 import { Platform } from '@/lib/prisma/generated/enums.js';
 
 export const MY_STATUSES = ['solved', 'failed', 'unsolved'] as const;
 export type MyStatus = (typeof MY_STATUSES)[number];
 
-export const TAGS_MATCHES = ['all', 'any'] as const;
-export type TagsMatch = (typeof TAGS_MATCHES)[number];
-
 export const PROBLEM_SORTS = ['spice-asc', 'spice-desc', 'title'] as const;
 export type ProblemSort = (typeof PROBLEM_SORTS)[number];
 
-/** tags=a&tags=b 와 tags=a,b 를 모두 받는다 */
-const toStringArray = ({ value }: { value: unknown }): unknown => {
-  const list = Array.isArray(value) ? value : [value];
-  return list
-    .flatMap((v) => (typeof v === 'string' ? v.split(',') : [v]))
-    .map((v) => (typeof v === 'string' ? v.trim() : v))
-    .filter((v) => v !== '');
-};
-
-/** 문제 목록 쿼리. page, size 는 PageQuery */
-export class ProblemListQuery extends PageQuery {
+/** 문제 목록 쿼리. page, size, tags, tagsMatch 는 TagFilterPageQuery */
+export class ProblemListQuery extends TagFilterPageQuery {
   @ApiPropertyOptional({ enum: Platform, enumName: 'Platform' })
   @IsOptional()
   @IsEnum(Platform)
@@ -46,25 +34,6 @@ export class ProblemListQuery extends PageQuery {
   @IsString()
   @MaxLength(100)
   q?: string;
-
-  @ApiPropertyOptional({
-    type: [String],
-    description:
-      '태그 slug (tags=dp&tags=greedy 또는 tags=dp,greedy). 여러 개일 때 맞추는 방식은 tagsMatch',
-  })
-  @IsOptional()
-  @Transform(toStringArray)
-  @IsString({ each: true })
-  tags?: string[];
-
-  @ApiPropertyOptional({
-    enum: TAGS_MATCHES,
-    default: 'all',
-    description: 'all: tags 를 모두 가진 문제, any: 하나라도 가진 문제',
-  })
-  @IsOptional()
-  @IsIn(TAGS_MATCHES)
-  tagsMatch: TagsMatch = 'all';
 
   @ApiPropertyOptional({
     type: 'integer',

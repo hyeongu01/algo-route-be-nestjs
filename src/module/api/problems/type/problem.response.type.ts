@@ -4,6 +4,7 @@ import {
   AttemptResult,
   Language,
   Platform,
+  SpiceVoteValue,
 } from '@/lib/prisma/generated/enums.js';
 import { MY_STATUSES, type MyStatus } from '../dto/problem-list.query.js';
 import { TagResponse } from '@/module/api/tags/type/tag.response.type.js';
@@ -45,6 +46,14 @@ export class MyProblemStatusResponse {
     description: '마지막 풀이 시각. 기록이 없으면 null',
   })
   lastAttemptedAt: DateResponse | null;
+
+  @ApiProperty({
+    enum: SpiceVoteValue,
+    enumName: 'SpiceVoteValue',
+    nullable: true,
+    description: '내 체감 맵기 투표. 투표하지 않았으면 null',
+  })
+  myVote: SpiceVoteValue | null;
 }
 
 export class ProblemListItemResponse {
@@ -160,4 +169,10 @@ export class ProblemDetailResponse extends ProblemListItemResponse {
     description: '내 풀이 상태와 기록. 로그인하지 않았으면 null',
   })
   declare my: MyProblemRecordResponse | null;
+}
+
+/** 체감 맵기 투표 결과 */
+export class SpiceVoteResponse {
+  @ApiProperty({ enum: SpiceVoteValue, enumName: 'SpiceVoteValue' })
+  vote: SpiceVoteValue;
 }

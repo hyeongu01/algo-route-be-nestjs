@@ -60,6 +60,6 @@ export function toErrorDetail(exception: HttpException): ErrorDetail {
   };
   if (typeof errorCode === 'string') detail.code = errorCode;
   // ValidationPipe 는 항목별 메시지를 배열로 담는다
-  if (Array.isArray(message)) detail.details = message;
+  if (Array.isArray(message)) detail.details = message.map(String);
   return detail;
 }

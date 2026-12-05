@@ -8,7 +8,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import { PageQuery } from '@/common/pagination/page.query.js';
+import { TagFilterPageQuery } from '@/lib/problem/tag-filter.query.js';
 import { Platform } from '@/lib/prisma/generated/enums.js';
 
 export const CMS_PROBLEM_SORTS = [
@@ -19,8 +19,8 @@ export const CMS_PROBLEM_SORTS = [
 ] as const;
 export type CmsProblemSort = (typeof CMS_PROBLEM_SORTS)[number];
 
-/** CMS 문제 목록 쿼리. page, size 는 PageQuery */
-export class CmsProblemListQuery extends PageQuery {
+/** CMS 문제 목록 쿼리. page, size, tags, tagsMatch 는 TagFilterPageQuery (사용자 목록과 같다) */
+export class CmsProblemListQuery extends TagFilterPageQuery {
   @ApiPropertyOptional({ enum: Platform, enumName: 'Platform' })
   @IsOptional()
   @IsEnum(Platform)
@@ -34,11 +34,6 @@ export class CmsProblemListQuery extends PageQuery {
   @IsString()
   @MaxLength(100)
   q?: string;
-
-  @ApiPropertyOptional({ description: '이 태그(slug)가 붙은 문제만' })
-  @IsOptional()
-  @IsString()
-  tag?: string;
 
   @ApiPropertyOptional({
     type: Boolean,
