@@ -49,6 +49,8 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 - 에러 응답 문서화(`@ApiNotFoundResponse` 등)에는 `type: ErrorResponse` 를 넣는다.
 - 감싸지 않는 라우트(HTML, 파일 등)에는 `@RawResponse()`. `@Redirect()`, SSE, 스트림, 204 는 자동으로 제외된다.
 - 프론트가 에러 종류로 분기해야 하면 예외에 `errorCode` 를 담는다 (`error.code` 로 나간다).
+- **페이지 단위 목록**: 쿼리 DTO 는 `PageQuery`(`src/common/pagination/`, `page`·`size`, `skip`·`take` getter)를 상속하고, 핸들러는 `Paginated.of(items, query, total)` 을 반환한다. 응답은 `data` 에 배열, `pagination` 에 `{ page, size, total, totalPages }`. 문서화는 `@ApiPaginatedResponse(항목 타입)`.
+- 요청 검증은 전역 `ValidationPipe({ transform: true, whitelist: true })` 다. 쿼리·바디 DTO 에 class-validator 데코레이터를 단다.
 
 ### Swagger 설명
 - 라우트의 summary, description 은 `@ApiOperation` 대신 **메서드 위 JSDoc 주석**으로 쓴다. `nest-cli.json` 의 `@nestjs/swagger` 플러그인(`introspectComments`)이 빌드할 때 옮긴다.
@@ -70,13 +72,10 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 ### 인증
 - 라이브러리(`@nestjs/authentication`)의 전역 가드는 꺼져 있다. 영역마다 가드를 따로 둔다 (`src/lib/auth/guards/`).
 - 사용자 API 컨트롤러에는 `@ApiAuth()` 를 붙인다. **빠뜨리면 그 컨트롤러는 로그인 없이 열린다.** 그 안에서 공개할 라우트만 `@Public()`.
+- 로그인이 선택인 API(비로그인도 되지만 로그인하면 개인 정보를 더 준다)는 `@ApiOptionalAuth()` + `@OptionalUser() user: User | null`. 세션이 없거나 만료돼도 401 이 아니라 비로그인으로 처리된다.
+- 누구나 보는 공개 API 는 가드를 붙이지 않고 의도를 드러내려고 `@Public()` 만 붙인다.
 - 로그인 사용자는 `@CurrentUser()` 로 받는다. `@Public`, `@CurrentUser` 는 `src/lib/auth/decorators/` 의 것을 쓴다 (라이브러리의 것, `AuthenticationContext.requireUser()` 는 전역 가드가 없어서 비어 있다). 서비스에는 사용자를 인자로 넘긴다.
-
-## Production data: NestJS Observe
-
-This app's production telemetry - traces, errors, logs and metrics - goes to [NestJS Observe](https://observe.nestjs.com). Until `ObserveModule` is registered in `src/app.module.ts`, nothing is sent: `npx @nestjs/observe link` sets it up in one step - it installs `@nestjs/observe`, wires it into the app, and writes the key pair (`OBSERVE_APP_KEY`, `OBSERVE_APP_SECRET`) to `.env`.
-
-When a task depends on how the app behaves in production - an error users hit, a slow endpoint, a failing job, whether a release made things worse - work from that data, not from the code alone:
-
-- The Observe MCP server answers those questions directly: errors with their traces and logs, slow operations, jobs, and what a release changed (`find_regressions`, `diff_release`). It is included on the Pro plan and above. In Claude Code: `claude mcp add observe --transport http https://observe-api.nestjs.com/mcp`, and the client opens a browser to approve. Other clients: https://www.observe.nestjs.com/documentation/mcp
-- Without it, the user can open the request or error in the Observe dashboard and click **Copy agent prompt**, which hands over that page's trace, stack and logs as text.
+- **CMS(`/cms`) 는 사용자 인증과 완전히 따로다.** 컨트롤러에 `@CmsAuth()` (`CmsAuthGuard`), 관리자는 `@CurrentAdmin()` (`{ email }`). 빠뜨리면 열린다.
+  - 관리자는 DB 에 없다: `ADMIN_EMAIL` 의 Google 계정으로 로그인 → 인증 앱 코드(`ADMIN_TOTP_SECRET`, TOTP) 확인까지 마친 세션만 통과한다.
+  - 세션은 Redis `cms:session:*`, 쿠키 `__Host-cms_sid` (SameSite=Strict). 사용자 세션(`__Host-sid`)으로는 CMS 에, CMS 세션으로는 사용자 API 에 들어갈 수 없다.
+  - Google 로그인은 라이브러리 `OidcService` 를 제공자 이름 `cms-google` 으로 쓰고, `OidcAccountLinker` 가 사용자를 만들기 전에 가로챈다 (`src/lib/auth/cms/`).

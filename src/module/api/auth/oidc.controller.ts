@@ -3,6 +3,7 @@ import {
   Get,
   HttpException,
   Inject,
+  NotFoundException,
   Param,
   Query,
   Redirect,
@@ -37,6 +38,15 @@ import { authConfig } from '@/config/namespace/auth.config.js';
  * - /login?error=failed        그 밖의 실패 (state 만료, 취소 등)
  * - /settings/account?error=already_linked  연동하려는 계정이 다른 사용자에 연결됨
  */
+/** 사용자 로그인에 쓰는 제공자. cms-google 은 CMS 전용이라 여기서 받지 않는다 */
+const USER_PROVIDERS = new Set(['google']);
+
+function assertUserProvider(provider: string) {
+  if (!USER_PROVIDERS.has(provider)) {
+    throw new NotFoundException('설정되지 않은 제공자');
+  }
+}
+
 @ApiTags('auth')
 @ApiParam({ name: 'provider', description: '로그인 제공자', enum: ['google'] })
 @Public()
@@ -107,6 +117,7 @@ export class OidcController {
     @Query('redirectTo') redirectTo?: string,
     @Query('link') link?: string,
   ) {
+    assertUserProvider(provider);
     const { url } = await this.oidc.start(provider, {
       redirectTo,
       link: link === 'true',
@@ -141,6 +152,7 @@ export class OidcController {
     @Query() query: Record<string, string>,
   ) {
     try {
+      assertUserProvider(provider);
       // state·코드 교환·ID 토큰 검증 후 세션 쿠키를 응답에 심는다
       const { url } = await this.oidc.finish(provider, query);
       return { url: this.toFrontend(url) };

@@ -53,6 +53,7 @@ model User {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   identities UserIdentity[]
+  attempts   Attempt[]
 
   @@map("user")
 }
@@ -70,4 +71,102 @@ model UserIdentity {
   @@unique([provider, subject])
   @@index([userId])
   @@map("user_identity")
+}
+
+enum Platform {
+  programmers
+  leetcode
+}
+
+/// 문제. 본문은 저장하지 않고(저작권) 원문 링크와 메타데이터만 둔다.
+/// 목록·검색·추천에 쓰는 값은 공통 컬럼, 플랫폼별 표시 정보는 meta(JSON).
+/// meta 형식은 src/lib/problem/problem-meta.ts 의 parseProblemMeta 로 검증한다 (DB 는 객체인지만 본다).
+model Problem {
+  id          String   @id @default(ulid()) @db.Char(26)
+  platform    Platform
+  /// 플랫폼의 문제 식별자. leetcode: slug (move-zeroes), programmers: 문제 번호 (42576)
+  externalId  String   @map("external_id")
+  title       String
+  url         String
+  /// 서비스 난이도(맵기) 1~5. 플랫폼 난이도로 초기값을 정하고 관리자가 조정한다 (DB CHECK)
+  spice       Int      @db.SmallInt
+  /// 우리가 쓴 문제 요약 (원문 복사 금지). AI 평가 문맥
+  summary     String?
+  /// 입력 제한 (예: "1 ≤ n ≤ 10^4"). AI 가 시간복잡도를 평가하는 기준
+  constraints String?
+  /// 플랫폼별 정보. leetcode: { questionId, difficulty, isPaidOnly }, programmers: { level, category? }
+  meta        Json
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tags     ProblemTag[]
+  attempts Attempt[]
+
+  @@unique([platform, externalId])
+  @@index([spice])
+  @@map("problem")
+}
+
+/// 서비스 공통 태그. 플랫폼 태그를 이 이름으로 맞춘다 (프로그래머스는 직접 붙인다)
+model Tag {
+  id   String @id @default(ulid()) @db.Char(26)
+  /// 예: sliding-window
+  slug String @unique
+  /// 예: 슬라이딩 윈도우
+  name String
+
+  problems ProblemTag[]
+
+  @@map("tag")
+}
+
+model ProblemTag {
+  problemId String @map("problem_id") @db.Char(26)
+  tagId     String @map("tag_id") @db.Char(26)
+
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([problemId, tagId])
+  @@index([tagId])
+  @@map("problem_tag")
+}
+
+/// 플랫폼 채점 결과 (사용자가 직접 고른다. 서비스는 채점하지 않는다)
+enum AttemptResult {
+  solved
+  failed
+}
+
+enum Language {
+  java
+  python
+  cpp
+  javascript
+}
+
+/// 풀이 기록 1건. 사용자가 외부 사이트에서 푼 뒤 남긴다. AI 평가는 나중에 별도 모델로 붙인다.
+model Attempt {
+  id        String        @id @default(ulid()) @db.Char(26)
+  userId    String        @map("user_id") @db.Char(26)
+  problemId String        @map("problem_id") @db.Char(26)
+  result    AttemptResult
+  language  Language
+  code      String
+  memo      String        @default("")
+  /// 풀이에 걸린 시간 (초)
+  seconds   Int?
+  /// 실패했을 때 막힌 지점 (예: "시간 초과")
+  blocker   String?
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 풀이 기록이 있는 문제는 지울 수 없다 (사용자 기록이 함께 사라지지 않게)
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Restrict)
+
+  /// 내 기록을 문제별로 찾는다 (목록의 풀이 상태, 상세의 기록)
+  @@index([userId, problemId, createdAt])
+  @@index([problemId])
+  @@map("attempt")
 }

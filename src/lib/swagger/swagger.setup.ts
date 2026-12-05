@@ -1,6 +1,8 @@
 import { type INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { type ApiGroup } from '@/app/app.routes.js';
+import { CMS_COOKIE_AUTH } from '@/lib/auth/decorators/cms-auth.decorator.js';
+import { CMS_SESSION_COOKIE } from '@/lib/auth/cms/cms-cookie.js';
 
 /**
  * 영역 × 버전마다 문서를 따로 만든다.
@@ -8,10 +10,15 @@ import { type ApiGroup } from '@/app/app.routes.js';
  */
 export function setupSwagger(app: INestApplication, groups: ApiGroup[]) {
   for (const { area, version, title, module } of groups) {
-    const config = new DocumentBuilder()
+    const builder = new DocumentBuilder()
       .setTitle(`${title} ${version}`)
-      .setVersion(version)
-      .addCookieAuth('__Host-sid') // 세션 쿠키 인증 (@ApiAuth)
+      .setVersion(version);
+    // 영역마다 세션 쿠키가 다르다
+    const config = (
+      area === 'cms'
+        ? builder.addCookieAuth(CMS_SESSION_COOKIE, undefined, CMS_COOKIE_AUTH) // @CmsAuth
+        : builder.addCookieAuth('__Host-sid')
+    ) // @ApiAuth
       .build();
 
     SwaggerModule.setup(

@@ -6,6 +6,7 @@ import { Prisma } from '@/lib/prisma/generated/client.js';
 import type { PrismaService } from '@/lib/prisma/prisma.service.js';
 import { OidcAccountLinker } from './oidc-account.linker.js';
 import { OidcRejectedError } from './oidc-rejected.error.js';
+import { CMS_OIDC_PROVIDER, CmsAdminIdentified } from './cms/cms-oidc.js';
 
 const profile = (over: Partial<OidcProfile> = {}): OidcProfile => ({
   provider: 'google',
@@ -137,5 +138,14 @@ describe('OidcAccountLinker', () => {
       createIdentity.mockRejectedValue(uniqueViolation());
       await expect(link()).rejects.toMatchObject({ reason: 'already_linked' });
     });
+  });
+
+  it('CMS 로그인은 사용자를 찾거나 만들지 않고 CmsAdminIdentified 로 빠져나간다', async () => {
+    const cms = profile({ provider: CMS_OIDC_PROVIDER });
+    await expect(linker.resolveUser(cms)).rejects.toEqual(
+      new CmsAdminIdentified(cms),
+    );
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(createUser).not.toHaveBeenCalled();
   });
 });

@@ -6,7 +6,7 @@ import type { User } from '@/lib/prisma/generated/client.js';
 
 const user = { id: 'u1', email: 'a@b.com' } as User;
 
-function setup({ isPublic = false } = {}) {
+function setup({ isPublic = false, isOptional = false } = {}) {
   const request: { user?: User } = {};
   const context = {
     getHandler: () => () => undefined,
@@ -14,7 +14,9 @@ function setup({ isPublic = false } = {}) {
     switchToHttp: () => ({ getRequest: () => request }),
   } as unknown as ExecutionContext;
   const reflector = {
-    getAllAndOverride: vi.fn(() => isPublic),
+    getAllAndOverride: vi.fn((key: string) =>
+      key === 'auth:isOptional' ? isOptional : isPublic,
+    ),
   } as unknown as Reflector;
   const authenticate = vi.fn();
   const guard = new ApiAuthGuard(reflector, {
@@ -56,5 +58,37 @@ describe('ApiAuthGuard', () => {
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(authenticate).not.toHaveBeenCalled();
+  });
+
+  describe('@ApiOptionalAuth()', () => {
+    it('세션이 없으면 비로그인으로 통과 (request.user 없음)', async () => {
+      const { guard, context, request, authenticate } = setup({
+        isOptional: true,
+      });
+      authenticate.mockResolvedValue(null);
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(request.user).toBeUndefined();
+    });
+
+    it('세션이 있으면 사용자를 넣는다', async () => {
+      const { guard, context, request, authenticate } = setup({
+        isOptional: true,
+      });
+      authenticate.mockResolvedValue({ user, session: {} });
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(request.user).toBe(user);
+    });
+
+    it('2단계 인증이 남은 세션은 비로그인으로 다룬다', async () => {
+      const { guard, context, request, authenticate } = setup({
+        isOptional: true,
+      });
+      authenticate.mockResolvedValue({ user, mfa: 'pending' });
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(request.user).toBeUndefined();
+    });
   });
 });

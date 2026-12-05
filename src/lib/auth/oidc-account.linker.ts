@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '@/lib/prisma/prisma.service.js';
 import { Prisma } from '@/lib/prisma/generated/client.js';
 import { OidcRejectedError } from './oidc-rejected.error.js';
+import { CMS_OIDC_PROVIDER, CmsAdminIdentified } from './cms/cms-oidc.js';
 
 type Resolved = { id: string } | null;
 
@@ -18,6 +19,8 @@ type Resolved = { id: string } | null;
  *   같은 이메일의 기존 계정에 자동으로 연결하지 않는다 (계정 선점 공격 방지).
  * - 연동: 로그인한 사용자가 ?link=true 로 시작했을 때(context.linkTo)만 계정을 추가한다.
  *   두 계정에 모두 로그인해 소유를 증명했으므로 이메일은 보지 않는다.
+ * - CMS 로그인(cms-google)은 사용자와 무관하다: 사용자를 찾거나 만들지 않고 CmsAdminIdentified 를 던진다
+ *   (라이브러리가 사용자 세션을 만들기 전에 빠져나간다. CmsAuthService 가 받는다).
  */
 @Injectable()
 export class OidcAccountLinker extends OidcAccountResolver {
@@ -34,6 +37,9 @@ export class OidcAccountLinker extends OidcAccountResolver {
     _tokens?: unknown,
     context: OidcResolveContext = {},
   ): Promise<Resolved> {
+    if (profile.provider === CMS_OIDC_PROVIDER) {
+      throw new CmsAdminIdentified(profile);
+    }
     const ownerId = await this.findOwner(profile);
 
     if (context.linkTo) return this.link(profile, ownerId, context.linkTo.id);

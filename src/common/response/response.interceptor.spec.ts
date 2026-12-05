@@ -8,6 +8,7 @@ import { Reflector } from '@nestjs/core';
 import { lastValueFrom, of } from 'rxjs';
 import { ResponseInterceptor } from './response.interceptor.js';
 import { RawResponse } from './raw-response.decorator.js';
+import { Paginated } from '@/common/pagination/paginated.js';
 
 class TestController {
   plain() {}
@@ -67,5 +68,19 @@ describe('ResponseInterceptor', () => {
   it('파일 응답은 감싸지 않는다', async () => {
     const file = new StreamableFile(Buffer.from('x'));
     await expect(run('plain', file)).resolves.toBe(file);
+  });
+
+  it('Paginated 는 data 에 항목 배열, pagination 에 페이지 정보를 담는다', async () => {
+    const result = await run(
+      'plain',
+      Paginated.of([{ id: 1 }], { page: 2, size: 1 }, 3),
+    );
+    expect(result).toEqual({
+      statusCode: 200,
+      timestamp: Date.parse('2026-12-05T12:30:00Z'),
+      message: 'ok',
+      data: [{ id: 1 }],
+      pagination: { page: 2, size: 1, total: 3, totalPages: 3 },
+    });
   });
 });

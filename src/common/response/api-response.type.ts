@@ -32,6 +32,32 @@ export class SuccessResponse<T = unknown> extends BaseResponse {
   data: T;
 }
 
+/** 목록 응답의 페이지 정보 */
+export class PaginationResponse {
+  @ApiProperty({ description: '현재 페이지 (1부터)', example: 1 })
+  page: number;
+
+  @ApiProperty({ description: '페이지 크기', example: 20 })
+  size: number;
+
+  @ApiProperty({ description: '조건에 맞는 전체 항목 수', example: 132 })
+  total: number;
+
+  @ApiProperty({ description: '전체 페이지 수 (항목이 없으면 0)', example: 7 })
+  totalPages: number;
+}
+
+/**
+ * 페이지 단위 목록의 정상 응답. data 는 배열이고 페이지 정보는 pagination 에 담긴다.
+ * data 의 항목 타입은 @ApiPaginatedResponse(타입) 이 채운다.
+ */
+export class PaginatedSuccessResponse<T = unknown> extends SuccessResponse<
+  T[]
+> {
+  @ApiProperty({ type: PaginationResponse })
+  pagination: PaginationResponse;
+}
+
 /** 에러 정보 */
 export class ErrorDetail {
   @ApiProperty({

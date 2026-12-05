@@ -3,8 +3,13 @@ import { type Routes } from '@nestjs/core';
 import { ApiV1Module } from '@/module/api/api-v1.module.js';
 import { AuthModule } from '@/module/api/auth/auth.module.js';
 import { ApiUsersModule } from '@/module/api/users/users.module.js';
+import { ProblemsModule } from '@/module/api/problems/problems.module.js';
+import { TagsModule } from '@/module/api/tags/tags.module.js';
 import { AiApiV1Module } from '@/module/ai/ai-api-v1.module.js';
 import { CmsV1Module } from '@/module/cms/cms-v1.module.js';
+import { CmsAuthModule } from '@/module/cms/auth/cms-auth.module.js';
+import { CmsTagsModule } from '@/module/cms/tags/cms-tags.module.js';
+import { CmsProblemsModule } from '@/module/cms/problems/cms-problems.module.js';
 import { WebpageModule } from '@/module/webpage/webpage.module.js';
 
 /** 영역 × 버전 하나. 경로는 /{area}/{version}, Swagger 문서도 이 단위로 나뉜다. */
@@ -33,7 +38,7 @@ export const apiGroups: ApiGroup[] = [
     version: 'v1',
     title: '사용자 API',
     module: ApiV1Module,
-    children: [AuthModule, ApiUsersModule],
+    children: [AuthModule, ApiUsersModule, ProblemsModule, TagsModule],
   },
   {
     area: 'ai',
@@ -47,7 +52,7 @@ export const apiGroups: ApiGroup[] = [
     version: 'v1',
     title: 'CMS API',
     module: CmsV1Module,
-    children: [],
+    children: [CmsAuthModule, CmsTagsModule, CmsProblemsModule],
   },
 ];
 

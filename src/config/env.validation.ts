@@ -1,11 +1,13 @@
 import {
   IsBoolean,
+  IsEmail,
   IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUrl,
+  Matches,
   Max,
   Min,
   ValidateIf,
@@ -86,6 +88,22 @@ class EnvVariable {
   @IsNotEmpty()
   @IsString()
   GOOGLE_CLIENT_SECRET: string;
+
+  // --- CMS 관리자 (둘 다 비우면 CMS 로그인 꺼짐) ---
+  @IsOptional()
+  @IsEmail()
+  ADMIN_EMAIL?: string;
+
+  /** 인증 앱 비밀값. base32 32자 이상(160비트). node scripts/admin-totp.mjs 로 만든다 */
+  @ValidateIf((env: EnvVariable) => !!env.ADMIN_EMAIL)
+  @IsNotEmpty({
+    message: 'ADMIN_EMAIL 을 정하면 ADMIN_TOTP_SECRET 도 필요하다',
+  })
+  @Matches(/^[A-Z2-7]{32,}$/, {
+    message:
+      'ADMIN_TOTP_SECRET 은 base32 대문자 32자 이상 (node scripts/admin-totp.mjs)',
+  })
+  ADMIN_TOTP_SECRET?: string;
 
   // --- redis ---
   @IsNotEmpty()
