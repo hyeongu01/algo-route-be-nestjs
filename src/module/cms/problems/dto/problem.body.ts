@@ -4,13 +4,11 @@ import {
   OmitType,
   PartialType,
 } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
-  IsBoolean,
   IsEnum,
-  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -18,9 +16,9 @@ import {
   Max,
   MaxLength,
   Min,
-  ValidateNested,
 } from 'class-validator';
 import { Platform } from '@/lib/prisma/generated/enums.js';
+import { TEMPERATURE_MAX, TEMPERATURE_MIN } from '@/lib/problem/temperature.js';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -30,35 +28,6 @@ const trimOrNull = ({ value }: { value: unknown }) => {
   const trimmed = value.trim();
   return trimmed === '' ? null : trimmed;
 };
-
-export class LeetcodeMetaBody {
-  @ApiProperty({ description: '화면 번호 (283. Move Zeroes)', minimum: 1 })
-  @IsInt()
-  @Min(1)
-  questionId: number;
-
-  @ApiProperty({ enum: ['easy', 'medium', 'hard'] })
-  @IsIn(['easy', 'medium', 'hard'])
-  difficulty: 'easy' | 'medium' | 'hard';
-
-  @ApiProperty({ description: '유료(Premium) 문제' })
-  @IsBoolean()
-  isPaidOnly: boolean;
-}
-
-export class ProgrammersMetaBody {
-  @ApiProperty({ description: 'Lv.0 ~ Lv.5', minimum: 0, maximum: 5 })
-  @IsInt()
-  @Min(0)
-  @Max(5)
-  level: number;
-
-  @ApiPropertyOptional({ description: '분류', example: '해시', maxLength: 50 })
-  @IsOptional()
-  @IsString()
-  @MaxLength(50)
-  category?: string;
-}
 
 export class CreateProblemBody {
   @ApiProperty({ enum: Platform, enumName: 'Platform' })
@@ -83,29 +52,15 @@ export class CreateProblemBody {
   @MaxLength(200)
   title: string;
 
-  @ApiProperty({ description: '맵기 1~5', minimum: 1, maximum: 5 })
+  @ApiProperty({
+    description: '온도 0~100 (높을수록 어렵다). 우리가 정한다',
+    minimum: TEMPERATURE_MIN,
+    maximum: TEMPERATURE_MAX,
+  })
   @IsInt()
-  @Min(1)
-  @Max(5)
-  spice: number;
-
-  @ApiPropertyOptional({
-    type: LeetcodeMetaBody,
-    description: 'platform 이 leetcode 면 필수, 아니면 보내지 않는다',
-  })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => LeetcodeMetaBody)
-  leetcode?: LeetcodeMetaBody;
-
-  @ApiPropertyOptional({
-    type: ProgrammersMetaBody,
-    description: 'platform 이 programmers 면 필수, 아니면 보내지 않는다',
-  })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => ProgrammersMetaBody)
-  programmers?: ProgrammersMetaBody;
+  @Min(TEMPERATURE_MIN)
+  @Max(TEMPERATURE_MAX)
+  temperature: number;
 
   @ApiPropertyOptional({
     type: String,

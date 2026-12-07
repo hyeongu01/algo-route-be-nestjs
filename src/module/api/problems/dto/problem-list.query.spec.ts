@@ -10,26 +10,29 @@ const parse = (plain: Record<string, string>) => {
 };
 
 describe('ProblemListQuery 추가 필터', () => {
-  it('기본값: tagsMatch=all, 맵기·exclude 없음', () => {
+  it('기본값: tagsMatch=all, 온도·exclude 없음', () => {
     const { query, failed } = parse({});
     expect(failed).toEqual([]);
     expect(query.tagsMatch).toBe('all');
-    expect(query.spiceMin).toBeUndefined();
-    expect(query.spiceMax).toBeUndefined();
+    expect(query.temperatureMin).toBeUndefined();
+    expect(query.temperatureMax).toBeUndefined();
     expect(query.exclude).toBeUndefined();
   });
 
-  it('spiceMin, spiceMax 는 숫자로 바꾼다', () => {
-    const { query, failed } = parse({ spiceMin: '2', spiceMax: '4' });
+  it('temperatureMin, temperatureMax 는 숫자로 바꾼다', () => {
+    const { query, failed } = parse({
+      temperatureMin: '20',
+      temperatureMax: '40',
+    });
     expect(failed).toEqual([]);
-    expect(query.spiceMin).toBe(2);
-    expect(query.spiceMax).toBe(4);
+    expect(query.temperatureMin).toBe(20);
+    expect(query.temperatureMax).toBe(40);
   });
 
   it.each([
-    ['spiceMin', { spiceMin: '0' }],
-    ['spiceMax', { spiceMax: '6' }],
-    ['spiceMax', { spiceMax: '2.5' }],
+    ['temperatureMin', { temperatureMin: '-1' }],
+    ['temperatureMax', { temperatureMax: '101' }],
+    ['temperatureMax', { temperatureMax: '2.5' }],
     ['tagsMatch', { tagsMatch: 'some' }],
     ['exclude', { exclude: 'x'.repeat(27) }],
   ])('%s 가 틀리면 실패 (%j)', (property, plain) => {

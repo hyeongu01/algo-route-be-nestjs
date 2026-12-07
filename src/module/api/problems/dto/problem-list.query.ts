@@ -12,11 +12,16 @@ import {
 } from 'class-validator';
 import { TagFilterPageQuery } from '@/lib/problem/tag-filter.query.js';
 import { Platform } from '@/lib/prisma/generated/enums.js';
+import { TEMPERATURE_MAX, TEMPERATURE_MIN } from '@/lib/problem/temperature.js';
 
 export const MY_STATUSES = ['solved', 'failed', 'unsolved'] as const;
 export type MyStatus = (typeof MY_STATUSES)[number];
 
-export const PROBLEM_SORTS = ['spice-asc', 'spice-desc', 'title'] as const;
+export const PROBLEM_SORTS = [
+  'temperature-asc',
+  'temperature-desc',
+  'title',
+] as const;
 export type ProblemSort = (typeof PROBLEM_SORTS)[number];
 
 /** 문제 목록 쿼리. page, size, tags, tagsMatch 는 TagFilterPageQuery */
@@ -37,29 +42,30 @@ export class ProblemListQuery extends TagFilterPageQuery {
 
   @ApiPropertyOptional({
     type: 'integer',
-    minimum: 1,
-    maximum: 5,
-    description: '맵기 이상 (포함)',
+    minimum: TEMPERATURE_MIN,
+    maximum: TEMPERATURE_MAX,
+    description: '온도 이상 (포함)',
   })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Min(1)
-  @Max(5)
-  spiceMin?: number;
+  @Min(TEMPERATURE_MIN)
+  @Max(TEMPERATURE_MAX)
+  temperatureMin?: number;
 
   @ApiPropertyOptional({
     type: 'integer',
-    minimum: 1,
-    maximum: 5,
-    description: '맵기 이하 (포함). spiceMin 보다 작으면 결과가 비어 있다',
+    minimum: TEMPERATURE_MIN,
+    maximum: TEMPERATURE_MAX,
+    description:
+      '온도 이하 (포함). temperatureMin 보다 작으면 결과가 비어 있다',
   })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Min(1)
-  @Max(5)
-  spiceMax?: number;
+  @Min(TEMPERATURE_MIN)
+  @Max(TEMPERATURE_MAX)
+  temperatureMax?: number;
 
   @ApiPropertyOptional({
     description: '뺄 문제 id (ULID). 상세 화면에서 지금 문제를 빼고 추천할 때',
@@ -79,8 +85,8 @@ export class ProblemListQuery extends TagFilterPageQuery {
   @IsIn(MY_STATUSES)
   status?: MyStatus;
 
-  @ApiPropertyOptional({ enum: PROBLEM_SORTS, default: 'spice-asc' })
+  @ApiPropertyOptional({ enum: PROBLEM_SORTS, default: 'temperature-asc' })
   @IsOptional()
   @IsIn(PROBLEM_SORTS)
-  sort: ProblemSort = 'spice-asc';
+  sort: ProblemSort = 'temperature-asc';
 }

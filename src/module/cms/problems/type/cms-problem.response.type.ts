@@ -1,10 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { DateResponse } from '@/common/type/date.response.type.js';
 import { Platform } from '@/lib/prisma/generated/enums.js';
-import {
-  LeetcodeMetaResponse,
-  ProgrammersMetaResponse,
-} from '@/module/api/problems/type/problem.response.type.js';
+import { TEMPERATURE_MAX, TEMPERATURE_MIN } from '@/lib/problem/temperature.js';
 import { TagResponse } from '@/module/api/tags/type/tag.response.type.js';
 
 export class CmsProblemListItemResponse {
@@ -23,17 +20,15 @@ export class CmsProblemListItemResponse {
   @ApiProperty({ description: '원문 링크' })
   url: string;
 
-  @ApiProperty({ minimum: 1, maximum: 5 })
-  spice: number;
+  @ApiProperty({
+    description: '온도 0~100',
+    minimum: TEMPERATURE_MIN,
+    maximum: TEMPERATURE_MAX,
+  })
+  temperature: number;
 
   @ApiProperty({ type: [TagResponse] })
   tags: TagResponse[];
-
-  @ApiProperty({ type: LeetcodeMetaResponse, nullable: true })
-  leetcode: LeetcodeMetaResponse | null;
-
-  @ApiProperty({ type: ProgrammersMetaResponse, nullable: true })
-  programmers: ProgrammersMetaResponse | null;
 
   @ApiProperty({ description: 'summary 가 채워져 있음' })
   hasSummary: boolean;

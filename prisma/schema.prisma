@@ -52,9 +52,13 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  identities UserIdentity[]
-  attempts   Attempt[]
-  spiceVotes SpiceVote[]
+  identities       UserIdentity[]
+  attempts         Attempt[]
+  temperatureVotes TemperatureVote[]
+  onboarding       UserOnboarding?
+  preference       UserPreference?
+  boardQuestions   BoardQuestion[]
+  boardAnswers     BoardAnswer[]
 
   @@map("user")
 }
@@ -79,9 +83,8 @@ enum Platform {
   leetcode
 }
 
-/// 문제. 본문은 저장하지 않고(저작권) 원문 링크와 메타데이터만 둔다.
-/// 목록·검색·추천에 쓰는 값은 공통 컬럼, 플랫폼별 표시 정보는 meta(JSON).
-/// meta 형식은 src/lib/problem/problem-meta.ts 의 parseProblemMeta 로 검증한다 (DB 는 객체인지만 본다).
+/// 문제. 본문은 저장하지 않는다(저작권). 플랫폼에서 가져오는 건 식별자·제목·원문 링크뿐이고,
+/// summary·constraints·temperature·태그는 우리가 직접 쓴다 (플랫폼 페이지를 자동 수집하지 않는다).
 model Problem {
   id          String   @id @default(ulid()) @db.Char(26)
   platform    Platform
@@ -89,24 +92,23 @@ model Problem {
   externalId  String   @map("external_id")
   title       String
   url         String
-  /// 서비스 난이도(맵기) 1~5. 플랫폼 난이도로 초기값을 정하고 관리자가 조정한다 (DB CHECK)
-  spice       Int      @db.SmallInt
+  /// 서비스 난이도(온도) 0~100, 높을수록 어렵다. 관리자가 정한다 (DB CHECK)
+  temperature Int      @db.SmallInt
   /// 우리가 쓴 문제 요약 (원문 복사 금지). AI 평가 문맥
   summary     String?
   /// 입력 제한 (예: "1 ≤ n ≤ 10^4"). AI 가 시간복잡도를 평가하는 기준
   constraints String?
-  /// 플랫폼별 정보. leetcode: { questionId, difficulty, isPaidOnly }, programmers: { level, category? }
-  meta        Json
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tags       ProblemTag[]
-  attempts   Attempt[]
-  spiceVotes SpiceVote[]
+  tags             ProblemTag[]
+  attempts         Attempt[]
+  temperatureVotes TemperatureVote[]
+  boardQuestions   BoardQuestion[]
 
   @@unique([platform, externalId])
-  @@index([spice])
+  @@index([temperature])
   @@map("problem")
 }
 
@@ -173,19 +175,19 @@ model Attempt {
   @@map("attempt")
 }
 
-/// 체감 맵기 투표. 푼 기록(통과·실패 모두)이 있는 사용자만 문제마다 하나 남기고, 다시 보내면 덮어쓴다
-enum SpiceVoteValue {
+/// 체감 온도 투표. 푼 기록(통과·실패 모두)이 있는 사용자만 문제마다 하나 남기고, 다시 보내면 덮어쓴다
+enum TemperatureVoteValue {
   easier
   fit
   harder
 }
 
-model SpiceVote {
-  userId    String         @map("user_id") @db.Char(26)
-  problemId String         @map("problem_id") @db.Char(26)
-  vote      SpiceVoteValue
-  createdAt DateTime       @default(now()) @map("created_at")
-  updatedAt DateTime       @updatedAt @map("updated_at")
+model TemperatureVote {
+  userId    String               @map("user_id") @db.Char(26)
+  problemId String               @map("problem_id") @db.Char(26)
+  vote      TemperatureVoteValue
+  createdAt DateTime             @default(now()) @map("created_at")
+  updatedAt DateTime             @updatedAt @map("updated_at")
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
@@ -193,5 +195,85 @@ model SpiceVote {
   @@id([userId, problemId])
   /// 문제별 집계 (CMS 감사)
   @@index([problemId])
-  @@map("spice_vote")
+  @@map("temperature_vote")
+}
+
+/// 온보딩 결과 (초기 온도). 사용자당 하나, 다시 하면 덮어쓴다
+model UserOnboarding {
+  userId      String   @id @map("user_id") @db.Char(26)
+  /// 추정한 초기 온도 0~100 (DB CHECK). 실제 값은 10~90
+  temperature Int      @db.SmallInt
+  /// 답변 스냅샷 [{ problemId, platform, externalId, temperature, easy }]. temperature 는 답한 시점의 문제 온도
+  answers     Json
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_onboarding")
+}
+
+/// 기기 간 동기화하는 사용자 설정. 행이 없으면 기본값 (플랫폼 전부, 언어 없음)
+model UserPreference {
+  userId          String     @id @map("user_id") @db.Char(26)
+  /// 추천 대상 플랫폼. 1개 이상 (DB CHECK)
+  platforms       Platform[]
+  defaultLanguage Language?  @map("default_language")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preference")
+}
+
+/// 문제 Q&A 게시판 질문. 그 문제에 풀이 기록이 있는 사용자만 쓴다.
+/// 삭제는 soft delete (deletedAt). 실제 행은 회원·문제 삭제 때만 CASCADE 로 지워진다
+model BoardQuestion {
+  id               String    @id @default(ulid()) @db.Char(26)
+  problemId        String    @map("problem_id") @db.Char(26)
+  authorId         String    @map("author_id") @db.Char(26)
+  title            String
+  body             String
+  /// 풀이 내용 포함 (프론트가 가려서 보여준다)
+  spoiler          Boolean   @default(false)
+  /// 채택된 답변. 질문 작성자가 고른다 (이 질문의 답변인지는 서비스에서 확인)
+  acceptedAnswerId String?   @unique @map("accepted_answer_id") @db.Char(26)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  /// 작성자가 마지막으로 고친 시각. 채택은 수정으로 치지 않는다
+  editedAt         DateTime? @map("edited_at")
+  /// 삭제 시각 (soft delete). 응답에서 제목·본문·작성자를 숨긴다
+  deletedAt        DateTime? @map("deleted_at")
+
+  problem        Problem       @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  author         User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  acceptedAnswer BoardAnswer?  @relation("BoardAcceptedAnswer", fields: [acceptedAnswerId], references: [id], onDelete: SetNull)
+  answers        BoardAnswer[] @relation("BoardQuestionAnswers")
+
+  /// 문제별 목록 (최신순)
+  @@index([problemId, createdAt])
+  /// 홈 최근 질문
+  @@index([createdAt])
+  @@index([authorId])
+  @@map("board_question")
+}
+
+/// 질문의 답변. 삭제는 soft delete (deletedAt)
+model BoardAnswer {
+  id         String    @id @default(ulid()) @db.Char(26)
+  questionId String    @map("question_id") @db.Char(26)
+  authorId   String    @map("author_id") @db.Char(26)
+  body       String
+  spoiler    Boolean   @default(false)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  editedAt   DateTime? @map("edited_at")
+  /// 삭제 시각 (soft delete). 응답에서 본문·작성자를 숨긴다
+  deletedAt  DateTime? @map("deleted_at")
+
+  question   BoardQuestion  @relation("BoardQuestionAnswers", fields: [questionId], references: [id], onDelete: Cascade)
+  author     User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  /// 이 답변을 채택한 질문 (있으면 하나)
+  acceptedIn BoardQuestion? @relation("BoardAcceptedAnswer")
+
+  @@index([questionId, createdAt])
+  @@index([authorId])
+  @@map("board_answer")
 }

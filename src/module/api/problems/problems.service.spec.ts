@@ -128,19 +128,19 @@ describe('ProblemsService.list 필터', () => {
     ]);
   });
 
-  it('spiceMin, spiceMax 는 경계를 포함한다', async () => {
+  it('temperatureMin, temperatureMax 는 경계를 포함한다', async () => {
     const { conditionsOf } = setupList();
 
-    expect(await conditionsOf({ spiceMin: 2, spiceMax: 3 })).toEqual([
-      { spice: { gte: 2, lte: 3 } },
-    ]);
+    expect(
+      await conditionsOf({ temperatureMin: 2, temperatureMax: 3 }),
+    ).toEqual([{ temperature: { gte: 2, lte: 3 } }]);
   });
 
-  it('spiceMax 만 주면 그 이하', async () => {
+  it('temperatureMax 만 주면 그 이하', async () => {
     const { conditionsOf } = setupList();
 
-    expect(await conditionsOf({ spiceMax: 3 })).toEqual([
-      { spice: { gte: undefined, lte: 3 } },
+    expect(await conditionsOf({ temperatureMax: 3 })).toEqual([
+      { temperature: { gte: undefined, lte: 3 } },
     ]);
   });
 
@@ -152,19 +152,19 @@ describe('ProblemsService.list 필터', () => {
     ]);
   });
 
-  it('워밍업 추천: 태그가 하나라도 겹치고 덜 매운, 자기 자신 제외', async () => {
+  it('워밍업 추천: 태그가 하나라도 겹치고 덜 뜨거운, 자기 자신 제외', async () => {
     const { conditionsOf } = setupList();
 
     expect(
       await conditionsOf({
         tags: ['dp'],
         tagsMatch: 'any',
-        spiceMax: 3,
+        temperatureMax: 3,
         exclude: 'p1',
       }),
     ).toEqual([
       { tags: { some: { tag: { slug: { in: ['dp'] } } } } },
-      { spice: { gte: undefined, lte: 3 } },
+      { temperature: { gte: undefined, lte: 3 } },
       { id: { not: 'p1' } },
     ]);
   });
@@ -176,7 +176,7 @@ describe('ProblemsService.list 필터', () => {
   });
 });
 
-describe('ProblemsService.voteSpice', () => {
+describe('ProblemsService.voteTemperature', () => {
   function setupVote({
     problem = { id: 'p1' } as { id: string } | null,
     attempted = true,
@@ -186,7 +186,7 @@ describe('ProblemsService.voteSpice', () => {
       attempt: {
         findFirst: vi.fn().mockResolvedValue(attempted ? { id: 'a1' } : null),
       },
-      spiceVote: {
+      temperatureVote: {
         upsert: vi.fn(({ update }: { update: { vote: string } }) =>
           Promise.resolve({ vote: update.vote }),
         ),
@@ -200,13 +200,13 @@ describe('ProblemsService.voteSpice', () => {
     const { service, prisma } = setupVote();
 
     await expect(
-      service.voteSpice('leetcode', 'two-sum', 'u1', 'harder'),
+      service.voteTemperature('leetcode', 'two-sum', 'u1', 'harder'),
     ).resolves.toEqual({ vote: 'harder' });
     expect(prisma.attempt.findFirst).toHaveBeenCalledWith({
       where: { userId: 'u1', problemId: 'p1' },
       select: { id: true },
     });
-    expect(prisma.spiceVote.upsert).toHaveBeenCalledWith({
+    expect(prisma.temperatureVote.upsert).toHaveBeenCalledWith({
       where: { userId_problemId: { userId: 'u1', problemId: 'p1' } },
       create: { userId: 'u1', problemId: 'p1', vote: 'harder' },
       update: { vote: 'harder' },
@@ -218,20 +218,20 @@ describe('ProblemsService.voteSpice', () => {
     const { service, prisma } = setupVote({ attempted: false });
 
     const error = await service
-      .voteSpice('leetcode', 'two-sum', 'u1', 'fit')
+      .voteTemperature('leetcode', 'two-sum', 'u1', 'fit')
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ForbiddenException);
     expect((error as ForbiddenException).getResponse()).toMatchObject({
       errorCode: 'no_attempts',
     });
-    expect(prisma.spiceVote.upsert).not.toHaveBeenCalled();
+    expect(prisma.temperatureVote.upsert).not.toHaveBeenCalled();
   });
 
   it('없는 문제면 404', async () => {
     const { service } = setupVote({ problem: null });
 
     await expect(
-      service.voteSpice('leetcode', 'nope', 'u1', 'fit'),
+      service.voteTemperature('leetcode', 'nope', 'u1', 'fit'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
@@ -244,15 +244,14 @@ describe('ProblemsService.list 내 투표', () => {
       externalId: 'two-sum',
       title: 'Two Sum',
       url: 'https://leetcode.com/problems/two-sum/',
-      spice: 1,
+      temperature: 1,
       summary: null,
       constraints: null,
-      meta: { questionId: 1, difficulty: 'easy', isPaidOnly: false },
       createdAt: new Date(),
       updatedAt: new Date(),
       tags: [],
       attempts: [{ result: 'solved', createdAt: new Date() }],
-      spiceVotes: [{ vote: 'easier' }],
+      temperatureVotes: [{ vote: 'easier' }],
     };
     const prisma = {
       problem: {
@@ -269,7 +268,7 @@ describe('ProblemsService.list 내 투표', () => {
     expect(prisma.problem.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         include: expect.objectContaining({
-          spiceVotes: { where: { userId: 'u1' }, select: { vote: true } },
+          temperatureVotes: { where: { userId: 'u1' }, select: { vote: true } },
         }),
       }),
     );

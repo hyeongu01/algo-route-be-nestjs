@@ -1,7 +1,6 @@
 import { DateResponse } from '@/common/type/date.response.type.js';
-import { parseProblemMeta } from '@/lib/problem/problem-meta.js';
 import type { Attempt, Problem, Tag } from '@/lib/prisma/generated/client.js';
-import type { SpiceVoteValue } from '@/lib/prisma/generated/enums.js';
+import type { TemperatureVoteValue } from '@/lib/prisma/generated/enums.js';
 import type { MyStatus } from './dto/problem-list.query.js';
 import type {
   AttemptResponse,
@@ -16,11 +15,11 @@ type AttemptSummary = Pick<Attempt, 'result' | 'createdAt'>;
 
 /**
  * 풀이 기록으로 상태를 정한다. 통과가 한 번이라도 있으면 solved.
- * attempts 는 최신순이어야 한다. vote: 내 체감 맵기 투표 (없으면 null)
+ * attempts 는 최신순이어야 한다. vote: 내 체감 온도 투표 (없으면 null)
  */
 export function toMyStatus(
   attempts: AttemptSummary[],
-  vote: SpiceVoteValue | null = null,
+  vote: TemperatureVoteValue | null = null,
 ): MyProblemStatusResponse {
   let status: MyStatus = 'unsolved';
   if (attempts.some((a) => a.result === 'solved')) status = 'solved';
@@ -46,16 +45,8 @@ function toProblemFields(problem: ProblemWithTags): ProblemFields {
     externalId: problem.externalId,
     title: problem.title,
     url: problem.url,
-    spice: problem.spice,
+    temperature: problem.temperature,
     tags: problem.tags.map(({ tag }) => ({ slug: tag.slug, name: tag.name })),
-    leetcode:
-      problem.platform === 'leetcode'
-        ? parseProblemMeta('leetcode', problem.meta)
-        : null,
-    programmers:
-      problem.platform === 'programmers'
-        ? parseProblemMeta('programmers', problem.meta)
-        : null,
   };
 }
 
@@ -63,7 +54,7 @@ function toProblemFields(problem: ProblemWithTags): ProblemFields {
 export function toListItem(
   problem: ProblemWithTags,
   attempts: AttemptSummary[] | null,
-  vote: SpiceVoteValue | null = null,
+  vote: TemperatureVoteValue | null = null,
 ): ProblemListItemResponse {
   return {
     ...toProblemFields(problem),
@@ -75,7 +66,7 @@ export function toListItem(
 export function toDetail(
   problem: ProblemWithTags,
   attempts: Attempt[] | null,
-  vote: SpiceVoteValue | null = null,
+  vote: TemperatureVoteValue | null = null,
 ): ProblemDetailResponse {
   const my: MyProblemRecordResponse | null = attempts
     ? Object.assign(toMyStatus(attempts, vote), {
