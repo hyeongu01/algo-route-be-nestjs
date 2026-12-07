@@ -172,7 +172,7 @@
 
 | ID | 제목 | depends | branch | status |
 |---|---|---|---|---|
-| B1 | 내 풀이 기록 목록·통계 API, 점수 규칙 | - | feat/my-records | todo |
+| B1 | 내 풀이 기록 목록·통계 API, 점수 규칙 | - | feat/my-records | done |
 
 ### B1 — 내 풀이 기록 목록·통계 API, 점수 규칙
 

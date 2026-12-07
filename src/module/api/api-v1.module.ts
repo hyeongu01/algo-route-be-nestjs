@@ -3,9 +3,16 @@ import { AuthModule } from '@/module/api/auth/auth.module.js';
 import { ApiUsersModule } from '@/module/api/users/users.module.js';
 import { ProblemsModule } from '@/module/api/problems/problems.module.js';
 import { TagsModule } from '@/module/api/tags/tags.module.js';
+import { MyRecordsModule } from '@/module/api/my-records/my-records.module.js';
 
 /** 일반 사용자 API v1 (/api/v1) */
 @Module({
-  imports: [AuthModule, ApiUsersModule, ProblemsModule, TagsModule],
+  imports: [
+    AuthModule,
+    ApiUsersModule,
+    ProblemsModule,
+    TagsModule,
+    MyRecordsModule,
+  ],
 })
 export class ApiV1Module {}
