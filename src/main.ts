@@ -23,6 +23,9 @@ async function bootstrap() {
     app.get(Logger).warn('CORS_ORIGINS 가 비어 있어 모든 origin 을 허용합니다');
   }
   setupSwagger(app, apiGroups);
+  // SIGTERM(docker stop) 을 받으면 요청을 마저 처리하고 onModuleDestroy(DB·Redis 연결 해제)를 거쳐 종료한다.
+  // 없으면 PID 1 인 node 가 SIGTERM 을 무시해 stop_grace_period 만큼 기다린 뒤 SIGKILL 된다.
+  app.enableShutdownHooks();
   await app.listen(process.env.PORT ?? 3000);
 }
 await bootstrap();
