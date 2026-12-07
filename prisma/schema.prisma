@@ -55,6 +55,8 @@ model User {
   identities       UserIdentity[]
   attempts         Attempt[]
   temperatureVotes TemperatureVote[]
+  boardQuestions   BoardQuestion[]
+  boardAnswers     BoardAnswer[]
 
   @@map("user")
 }
@@ -101,6 +103,7 @@ model Problem {
   tags             ProblemTag[]
   attempts         Attempt[]
   temperatureVotes TemperatureVote[]
+  boardQuestions   BoardQuestion[]
 
   @@unique([platform, externalId])
   @@index([temperature])
@@ -191,4 +194,57 @@ model TemperatureVote {
   /// 문제별 집계 (CMS 감사)
   @@index([problemId])
   @@map("temperature_vote")
+}
+
+/// 문제 Q&A 게시판 질문. 그 문제에 풀이 기록이 있는 사용자만 쓴다.
+/// 삭제는 soft delete (deletedAt). 실제 행은 회원·문제 삭제 때만 CASCADE 로 지워진다
+model BoardQuestion {
+  id               String    @id @default(ulid()) @db.Char(26)
+  problemId        String    @map("problem_id") @db.Char(26)
+  authorId         String    @map("author_id") @db.Char(26)
+  title            String
+  body             String
+  /// 풀이 내용 포함 (프론트가 가려서 보여준다)
+  spoiler          Boolean   @default(false)
+  /// 채택된 답변. 질문 작성자가 고른다 (이 질문의 답변인지는 서비스에서 확인)
+  acceptedAnswerId String?   @unique @map("accepted_answer_id") @db.Char(26)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  /// 작성자가 마지막으로 고친 시각. 채택은 수정으로 치지 않는다
+  editedAt         DateTime? @map("edited_at")
+  /// 삭제 시각 (soft delete). 응답에서 제목·본문·작성자를 숨긴다
+  deletedAt        DateTime? @map("deleted_at")
+
+  problem        Problem       @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  author         User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  acceptedAnswer BoardAnswer?  @relation("BoardAcceptedAnswer", fields: [acceptedAnswerId], references: [id], onDelete: SetNull)
+  answers        BoardAnswer[] @relation("BoardQuestionAnswers")
+
+  /// 문제별 목록 (최신순)
+  @@index([problemId, createdAt])
+  /// 홈 최근 질문
+  @@index([createdAt])
+  @@index([authorId])
+  @@map("board_question")
+}
+
+/// 질문의 답변. 삭제는 soft delete (deletedAt)
+model BoardAnswer {
+  id         String    @id @default(ulid()) @db.Char(26)
+  questionId String    @map("question_id") @db.Char(26)
+  authorId   String    @map("author_id") @db.Char(26)
+  body       String
+  spoiler    Boolean   @default(false)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  editedAt   DateTime? @map("edited_at")
+  /// 삭제 시각 (soft delete). 응답에서 본문·작성자를 숨긴다
+  deletedAt  DateTime? @map("deleted_at")
+
+  question   BoardQuestion  @relation("BoardQuestionAnswers", fields: [questionId], references: [id], onDelete: Cascade)
+  author     User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  /// 이 답변을 채택한 질문 (있으면 하나)
+  acceptedIn BoardQuestion? @relation("BoardAcceptedAnswer")
+
+  @@index([questionId, createdAt])
+  @@index([authorId])
+  @@map("board_answer")
 }

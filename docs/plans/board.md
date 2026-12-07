@@ -231,7 +231,7 @@ model BoardAnswer {
 
 | ID | 제목 | depends | branch | status |
 |---|---|---|---|---|
-| B1 | 게시판 스키마·마이그레이션·질문/답변/채택 API | - | feat/board | todo |
+| B1 | 게시판 스키마·마이그레이션·질문/답변/채택 API | - | feat/board | done |
 
 한 작업으로 둔다: 질문·답변·채택이 같은 스키마·모듈·서비스를 공유해서 둘로 나누면 `board.module.ts`, `board.service.ts`, 응답 타입 파일을 양쪽이 고쳐야 한다.
 

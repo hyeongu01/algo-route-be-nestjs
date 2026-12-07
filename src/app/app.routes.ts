@@ -5,6 +5,7 @@ import { AuthModule } from '@/module/api/auth/auth.module.js';
 import { ApiUsersModule } from '@/module/api/users/users.module.js';
 import { ProblemsModule } from '@/module/api/problems/problems.module.js';
 import { TagsModule } from '@/module/api/tags/tags.module.js';
+import { BoardModule } from '@/module/api/board/board.module.js';
 import { AiApiV1Module } from '@/module/ai/ai-api-v1.module.js';
 import { CmsV1Module } from '@/module/cms/cms-v1.module.js';
 import { CmsAuthModule } from '@/module/cms/auth/cms-auth.module.js';
@@ -38,7 +39,13 @@ export const apiGroups: ApiGroup[] = [
     version: 'v1',
     title: '사용자 API',
     module: ApiV1Module,
-    children: [AuthModule, ApiUsersModule, ProblemsModule, TagsModule],
+    children: [
+      AuthModule,
+      ApiUsersModule,
+      ProblemsModule,
+      TagsModule,
+      BoardModule,
+    ],
   },
   {
     area: 'ai',
