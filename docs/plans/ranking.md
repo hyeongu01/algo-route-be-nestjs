@@ -139,7 +139,7 @@ export class MyRankingResponse {
 
 | ID | 제목 | depends | branch | status |
 |---|---|---|---|---|
-| B1 | 랭킹 API + 표시 이름 변경 | - | feat/ranking | todo |
+| B1 | 랭킹 API + 표시 이름 변경 | - | feat/ranking | done |
 
 ### B1 — 랭킹 API + 표시 이름 변경
 
