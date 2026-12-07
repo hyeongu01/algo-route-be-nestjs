@@ -52,9 +52,9 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  identities UserIdentity[]
-  attempts   Attempt[]
-  spiceVotes SpiceVote[]
+  identities       UserIdentity[]
+  attempts         Attempt[]
+  temperatureVotes TemperatureVote[]
 
   @@map("user")
 }
@@ -79,9 +79,8 @@ enum Platform {
   leetcode
 }
 
-/// 문제. 본문은 저장하지 않고(저작권) 원문 링크와 메타데이터만 둔다.
-/// 목록·검색·추천에 쓰는 값은 공통 컬럼, 플랫폼별 표시 정보는 meta(JSON).
-/// meta 형식은 src/lib/problem/problem-meta.ts 의 parseProblemMeta 로 검증한다 (DB 는 객체인지만 본다).
+/// 문제. 본문은 저장하지 않는다(저작권). 플랫폼에서 가져오는 건 식별자·제목·원문 링크뿐이고,
+/// summary·constraints·temperature·태그는 우리가 직접 쓴다 (플랫폼 페이지를 자동 수집하지 않는다).
 model Problem {
   id          String   @id @default(ulid()) @db.Char(26)
   platform    Platform
@@ -89,24 +88,22 @@ model Problem {
   externalId  String   @map("external_id")
   title       String
   url         String
-  /// 서비스 난이도(맵기) 1~5. 플랫폼 난이도로 초기값을 정하고 관리자가 조정한다 (DB CHECK)
-  spice       Int      @db.SmallInt
+  /// 서비스 난이도(온도) 0~100, 높을수록 어렵다. 관리자가 정한다 (DB CHECK)
+  temperature Int      @db.SmallInt
   /// 우리가 쓴 문제 요약 (원문 복사 금지). AI 평가 문맥
   summary     String?
   /// 입력 제한 (예: "1 ≤ n ≤ 10^4"). AI 가 시간복잡도를 평가하는 기준
   constraints String?
-  /// 플랫폼별 정보. leetcode: { questionId, difficulty, isPaidOnly }, programmers: { level, category? }
-  meta        Json
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  tags       ProblemTag[]
-  attempts   Attempt[]
-  spiceVotes SpiceVote[]
+  tags             ProblemTag[]
+  attempts         Attempt[]
+  temperatureVotes TemperatureVote[]
 
   @@unique([platform, externalId])
-  @@index([spice])
+  @@index([temperature])
   @@map("problem")
 }
 
@@ -173,19 +170,19 @@ model Attempt {
   @@map("attempt")
 }
 
-/// 체감 맵기 투표. 푼 기록(통과·실패 모두)이 있는 사용자만 문제마다 하나 남기고, 다시 보내면 덮어쓴다
-enum SpiceVoteValue {
+/// 체감 온도 투표. 푼 기록(통과·실패 모두)이 있는 사용자만 문제마다 하나 남기고, 다시 보내면 덮어쓴다
+enum TemperatureVoteValue {
   easier
   fit
   harder
 }
 
-model SpiceVote {
-  userId    String         @map("user_id") @db.Char(26)
-  problemId String         @map("problem_id") @db.Char(26)
-  vote      SpiceVoteValue
-  createdAt DateTime       @default(now()) @map("created_at")
-  updatedAt DateTime       @updatedAt @map("updated_at")
+model TemperatureVote {
+  userId    String               @map("user_id") @db.Char(26)
+  problemId String               @map("problem_id") @db.Char(26)
+  vote      TemperatureVoteValue
+  createdAt DateTime             @default(now()) @map("created_at")
+  updatedAt DateTime             @updatedAt @map("updated_at")
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
@@ -193,5 +190,5 @@ model SpiceVote {
   @@id([userId, problemId])
   /// 문제별 집계 (CMS 감사)
   @@index([problemId])
-  @@map("spice_vote")
+  @@map("temperature_vote")
 }

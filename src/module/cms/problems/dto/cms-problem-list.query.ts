@@ -14,7 +14,7 @@ import { Platform } from '@/lib/prisma/generated/enums.js';
 export const CMS_PROBLEM_SORTS = [
   'updated-desc',
   'created-desc',
-  'spice-asc',
+  'temperature-asc',
   'title',
 ] as const;
 export type CmsProblemSort = (typeof CMS_PROBLEM_SORTS)[number];

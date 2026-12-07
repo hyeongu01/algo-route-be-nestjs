@@ -14,10 +14,6 @@ import {
   isRecordNotFound,
   isUniqueViolation,
 } from '@/lib/prisma/prisma-errors.js';
-import {
-  InvalidProblemMetaError,
-  parseProblemMeta,
-} from '@/lib/problem/problem-meta.js';
 import { toCmsDetail, toCmsListItem } from './cms-problem.mapper.js';
 import type {
   CmsProblemListQuery,
@@ -45,7 +41,7 @@ const ORDER_BY: Record<
 > = {
   'updated-desc': [{ updatedAt: 'desc' }, { id: 'desc' }],
   'created-desc': [{ createdAt: 'desc' }, { id: 'desc' }],
-  'spice-asc': [{ spice: 'asc' }, { title: 'asc' }, { id: 'asc' }],
+  'temperature-asc': [{ temperature: 'asc' }, { title: 'asc' }, { id: 'asc' }],
   title: [{ title: 'asc' }, { id: 'asc' }],
 };
 
@@ -72,7 +68,7 @@ const badRequest = (message: string, errorCode: string) =>
 const problemNotFound = () => new NotFoundException('문제를 찾을 수 없습니다');
 
 /**
- * 문제 관리. 본문은 저장하지 않는다 (원문 링크·메타데이터·우리가 쓴 요약만).
+ * 문제 관리. 본문은 저장하지 않는다 (식별자·제목·원문 링크와 우리가 쓴 요약·제한·온도만).
  * 풀이 기록이 있는 문제는 지울 수 없다 (DB 외래 키가 막는다).
  */
 @Injectable()
@@ -113,10 +109,6 @@ export class CmsProblemsService {
         'invalid_external_id',
       );
     }
-    const meta = metaFor(body.platform, body);
-    if (!meta) {
-      throw badRequest(`${body.platform} 정보가 필요합니다`, 'meta_required');
-    }
 
     try {
       const problem = await this.prisma.$transaction(async (tx) => {
@@ -127,8 +119,7 @@ export class CmsProblemsService {
             externalId: body.externalId,
             url: rule.url(body.externalId),
             title: body.title,
-            spice: body.spice,
-            meta,
+            temperature: body.temperature,
             summary: body.summary ?? null,
             constraints: body.constraints ?? null,
             tags: { create: tagIds.map((tagId) => ({ tagId })) },
@@ -156,11 +147,10 @@ export class CmsProblemsService {
       const problem = await this.prisma.$transaction(async (tx) => {
         const found = await tx.problem.findUnique({
           where: { id },
-          select: { platform: true },
+          select: { id: true },
         });
         if (!found) throw problemNotFound();
 
-        const meta = metaFor(found.platform, body);
         const tagIds =
           body.tags === undefined
             ? undefined
@@ -169,10 +159,9 @@ export class CmsProblemsService {
           where: { id },
           data: {
             title: body.title,
-            spice: body.spice,
+            temperature: body.temperature,
             summary: body.summary,
             constraints: body.constraints,
-            ...(meta && { meta }),
             ...(tagIds && {
               tags: {
                 deleteMany: {},
@@ -228,37 +217,6 @@ export class CmsProblemsService {
       and.push({ NOT: empty('summary') }, { NOT: empty('constraints') });
     }
     return { AND: and };
-  }
-}
-
-/**
- * 본문의 플랫폼 정보를 검사한다. 보내지 않았으면 undefined (바꾸지 않음).
- * 다른 플랫폼의 정보를 보내면 400.
- */
-function metaFor(
-  platform: Platform,
-  body: Pick<CreateProblemBody, 'leetcode' | 'programmers'>,
-): Prisma.InputJsonObject | undefined {
-  const other = platform === 'leetcode' ? 'programmers' : 'leetcode';
-  if (body[other] !== undefined) {
-    throw badRequest(
-      `${platform} 문제에는 ${other} 정보를 보낼 수 없습니다`,
-      'meta_platform_mismatch',
-    );
-  }
-  const value = body[platform];
-  if (value === undefined) return undefined;
-  try {
-    // 검사를 통과한 값만 JSON 컬럼에 넣는다 (알려진 필드만 남음)
-    return parseProblemMeta(
-      platform,
-      value,
-    ) as unknown as Prisma.InputJsonObject;
-  } catch (error) {
-    if (error instanceof InvalidProblemMetaError) {
-      throw badRequest(error.message, 'invalid_meta');
-    }
-    throw error;
   }
 }
 
