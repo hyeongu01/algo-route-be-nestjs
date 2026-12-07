@@ -1,13 +1,13 @@
 import type { PrismaService } from '@/lib/prisma/prisma.service.js';
-import { SpiceAuditQuery } from './spice-audit.query.js';
-import { SpiceAuditService } from './spice-audit.service.js';
+import { TemperatureAuditQuery } from './temperature-audit.query.js';
+import { TemperatureAuditService } from './temperature-audit.service.js';
 
-const problem = (id: string, spice: number, title = id) => ({
+const problem = (id: string, temperature: number, title = id) => ({
   id,
   platform: 'leetcode',
   externalId: id,
   title,
-  spice,
+  temperature,
 });
 const group = (problemId: string, vote: string, n: number) => ({
   problemId,
@@ -18,23 +18,23 @@ const group = (problemId: string, vote: string, n: number) => ({
 function setup(problems: unknown[], groups: unknown[]) {
   const prisma = {
     problem: { findMany: vi.fn().mockResolvedValue(problems) },
-    spiceVote: { groupBy: vi.fn().mockResolvedValue(groups) },
+    temperatureVote: { groupBy: vi.fn().mockResolvedValue(groups) },
     $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
   };
-  return new SpiceAuditService(prisma as unknown as PrismaService);
+  return new TemperatureAuditService(prisma as unknown as PrismaService);
 }
 
-const query = (over: Partial<SpiceAuditQuery> = {}) =>
-  Object.assign(new SpiceAuditQuery(), over);
+const query = (over: Partial<TemperatureAuditQuery> = {}) =>
+  Object.assign(new TemperatureAuditQuery(), over);
 
-describe('SpiceAuditService.list', () => {
+describe('TemperatureAuditService.list', () => {
   // up: 더 매움 쏠림 (raise), down: 덜 매움 쏠림 (lower), even: ok, few: 투표 부족, none: 투표 없음
   const problems = [
-    problem('none', 3),
-    problem('few', 3),
-    problem('even', 3),
-    problem('down', 4),
-    problem('up', 2),
+    problem('none', 50),
+    problem('few', 50),
+    problem('even', 50),
+    problem('down', 70),
+    problem('up', 30),
   ];
   const groups = [
     group('up', 'harder', 9),
@@ -50,11 +50,11 @@ describe('SpiceAuditService.list', () => {
     const up = page.items.find((i) => i.id === 'up');
 
     expect(up).toEqual({
-      ...problem('up', 2),
+      ...problem('up', 30),
       votes: { easier: 0, fit: 1, harder: 9, total: 10 },
       skew: 0.9,
       verdict: 'raise',
-      suggestedSpice: 3,
+      suggestedTemperature: 40,
     });
     expect(page.items.find((i) => i.id === 'none')).toMatchObject({
       votes: { easier: 0, fit: 0, harder: 0, total: 0 },

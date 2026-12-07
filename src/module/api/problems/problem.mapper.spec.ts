@@ -14,10 +14,9 @@ const leetcode: ProblemWithTags = {
   externalId: 'move-zeroes',
   title: 'Move Zeroes',
   url: 'https://leetcode.com/problems/move-zeroes',
-  spice: 1,
+  temperature: 1,
   summary: '0을 뒤로 옮긴다',
   constraints: '1 ≤ n ≤ 10^4',
-  meta: { questionId: 283, difficulty: 'easy', isPaidOnly: false },
   createdAt: at('2026-12-01T00:00:00Z'),
   updatedAt: at('2026-12-01T00:00:00Z'),
   tags: [{ tag: { id: 't1', slug: 'array', name: '배열' } }],
@@ -47,7 +46,7 @@ describe('toMyStatus', () => {
     });
   });
 
-  it('내 체감 맵기 투표를 myVote 로', () => {
+  it('내 체감 온도 투표를 myVote 로', () => {
     expect(toMyStatus([attempt({})], 'harder').myVote).toBe('harder');
   });
 
@@ -69,33 +68,22 @@ describe('toMyStatus', () => {
 });
 
 describe('toListItem', () => {
-  it('플랫폼에 맞는 meta 만 채우고, 비로그인이면 my 는 null', () => {
+  it('공개 필드만 담고, 비로그인이면 my 는 null', () => {
     const item = toListItem(leetcode, null);
-    expect(item.leetcode).toEqual({
-      questionId: 283,
-      difficulty: 'easy',
-      isPaidOnly: false,
+    expect(item).toMatchObject({
+      platform: 'leetcode',
+      externalId: 'move-zeroes',
+      title: 'Move Zeroes',
+      url: 'https://leetcode.com/problems/move-zeroes',
+      temperature: 1,
     });
-    expect(item.programmers).toBeNull();
     expect(item.tags).toEqual([{ slug: 'array', name: '배열' }]);
     expect(item.my).toBeNull();
     expect(item).not.toHaveProperty('summary');
   });
 
-  it('programmers 문제는 programmers 만 채운다', () => {
-    const item = toListItem(
-      { ...leetcode, platform: 'programmers', meta: { level: 2 } },
-      [],
-    );
-    expect(item.leetcode).toBeNull();
-    expect(item.programmers).toEqual({ level: 2 });
-    expect(item.my?.status).toBe('unsolved');
-  });
-
-  it('meta 형식이 틀리면 예외 (잘못된 데이터를 그대로 내보내지 않는다)', () => {
-    expect(() =>
-      toListItem({ ...leetcode, meta: { level: 2 } }, null),
-    ).toThrow();
+  it('로그인했으면 기록이 없어도 my 를 채운다', () => {
+    expect(toListItem(leetcode, []).my?.status).toBe('unsolved');
   });
 });
 

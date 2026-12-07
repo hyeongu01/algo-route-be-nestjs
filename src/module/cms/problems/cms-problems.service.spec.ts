@@ -21,10 +21,9 @@ const row = {
   externalId: 'two-sum',
   title: 'Two Sum',
   url: 'https://leetcode.com/problems/two-sum/',
-  spice: 1,
+  temperature: 1,
   summary: null,
   constraints: null,
-  meta: { questionId: 1, difficulty: 'easy', isPaidOnly: false },
   createdAt: new Date(),
   updatedAt: new Date(),
   tags: [],
@@ -37,8 +36,7 @@ const leetcodeBody = (
   platform: 'leetcode',
   externalId: 'two-sum',
   title: 'Two Sum',
-  spice: 1,
-  leetcode: { questionId: 1, difficulty: 'easy', isPaidOnly: false },
+  temperature: 1,
   ...over,
 });
 
@@ -48,7 +46,7 @@ function setup() {
     problem: {
       create: vi.fn().mockResolvedValue(row),
       update: vi.fn().mockResolvedValue(row),
-      findUnique: vi.fn().mockResolvedValue({ platform: 'leetcode' }),
+      findUnique: vi.fn().mockResolvedValue({ id: 'p1' }),
     },
   };
   const prisma = {
@@ -66,25 +64,19 @@ const errorCode = (promise: Promise<unknown>) =>
   );
 
 describe('CmsProblemsService.create', () => {
-  it('원문 링크는 플랫폼 식별자로 만들고, 플랫폼 정보는 알려진 필드만 저장한다', async () => {
+  it('원문 링크는 플랫폼 식별자로 만들고, 요약·제한·온도는 보낸 값을 저장한다', async () => {
     const { service, tx } = setup();
     await service.create(
-      leetcodeBody({
-        leetcode: {
-          questionId: 1,
-          difficulty: 'easy',
-          isPaidOnly: false,
-          extra: 1,
-        } as never,
-      }),
+      leetcodeBody({ temperature: 3, summary: '요약', constraints: '1 ≤ n' }),
     );
     const data = tx.problem.create.mock.calls[0][0].data;
-    expect(data.url).toBe('https://leetcode.com/problems/two-sum/');
-    expect(data.meta).toEqual({
-      questionId: 1,
-      difficulty: 'easy',
-      isPaidOnly: false,
+    expect(data).toMatchObject({
+      url: 'https://leetcode.com/problems/two-sum/',
+      temperature: 3,
+      summary: '요약',
+      constraints: '1 ≤ n',
     });
+    expect(data).not.toHaveProperty('meta');
   });
 
   it('programmers 링크', async () => {
@@ -93,8 +85,7 @@ describe('CmsProblemsService.create', () => {
       platform: 'programmers',
       externalId: '42576',
       title: '완주하지 못한 선수',
-      spice: 1,
-      programmers: { level: 1 },
+      temperature: 1,
     });
     expect(tx.problem.create.mock.calls[0][0].data.url).toBe(
       'https://school.programmers.co.kr/learn/courses/30/lessons/42576',
@@ -113,20 +104,9 @@ describe('CmsProblemsService.create', () => {
         platform: 'programmers' as const,
         externalId: 'abc',
         title: 'x',
-        spice: 1,
-        programmers: { level: 1 },
+        temperature: 1,
       },
       'invalid_external_id',
-    ],
-    [
-      '플랫폼 정보 없음',
-      leetcodeBody({ leetcode: undefined }),
-      'meta_required',
-    ],
-    [
-      '다른 플랫폼 정보',
-      leetcodeBody({ programmers: { level: 1 } }),
-      'meta_platform_mismatch',
     ],
   ])('%s → 400', async (_, body, code) => {
     const { service, tx } = setup();
@@ -173,13 +153,6 @@ describe('CmsProblemsService.update', () => {
 
     await service.update('p1', { title: 'x' });
     expect(tx.problem.update.mock.calls[1][0].data).not.toHaveProperty('tags');
-  });
-
-  it('기존 문제의 플랫폼과 다른 정보는 400', async () => {
-    const { service } = setup();
-    await expect(
-      errorCode(service.update('p1', { programmers: { level: 1 } })),
-    ).resolves.toBe('meta_platform_mismatch');
   });
 });
 

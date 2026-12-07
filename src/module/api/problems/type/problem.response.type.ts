@@ -4,29 +4,11 @@ import {
   AttemptResult,
   Language,
   Platform,
-  SpiceVoteValue,
+  TemperatureVoteValue,
 } from '@/lib/prisma/generated/enums.js';
 import { MY_STATUSES, type MyStatus } from '../dto/problem-list.query.js';
+import { TEMPERATURE_MAX, TEMPERATURE_MIN } from '@/lib/problem/temperature.js';
 import { TagResponse } from '@/module/api/tags/type/tag.response.type.js';
-
-export class LeetcodeMetaResponse {
-  @ApiProperty({ description: '화면 번호 (283. Move Zeroes)', example: 283 })
-  questionId: number;
-
-  @ApiProperty({ enum: ['easy', 'medium', 'hard'] })
-  difficulty: 'easy' | 'medium' | 'hard';
-
-  @ApiProperty({ description: '유료(Premium) 문제' })
-  isPaidOnly: boolean;
-}
-
-export class ProgrammersMetaResponse {
-  @ApiProperty({ description: 'Lv.0 ~ Lv.5', minimum: 0, maximum: 5 })
-  level: number;
-
-  @ApiProperty({ required: false, example: '해시' })
-  category?: string;
-}
 
 /** 로그인 사용자의 이 문제 풀이 상태 */
 export class MyProblemStatusResponse {
@@ -48,12 +30,12 @@ export class MyProblemStatusResponse {
   lastAttemptedAt: DateResponse | null;
 
   @ApiProperty({
-    enum: SpiceVoteValue,
-    enumName: 'SpiceVoteValue',
+    enum: TemperatureVoteValue,
+    enumName: 'TemperatureVoteValue',
     nullable: true,
-    description: '내 체감 맵기 투표. 투표하지 않았으면 null',
+    description: '내 체감 온도 투표. 투표하지 않았으면 null',
   })
-  myVote: SpiceVoteValue | null;
+  myVote: TemperatureVoteValue | null;
 }
 
 export class ProblemListItemResponse {
@@ -76,25 +58,15 @@ export class ProblemListItemResponse {
   @ApiProperty({ description: '원문 링크' })
   url: string;
 
-  @ApiProperty({ description: '맵기 1~5', minimum: 1, maximum: 5 })
-  spice: number;
+  @ApiProperty({
+    description: '온도 0~100 (높을수록 어렵다)',
+    minimum: TEMPERATURE_MIN,
+    maximum: TEMPERATURE_MAX,
+  })
+  temperature: number;
 
   @ApiProperty({ type: [TagResponse] })
   tags: TagResponse[];
-
-  @ApiProperty({
-    type: LeetcodeMetaResponse,
-    nullable: true,
-    description: 'platform 이 leetcode 일 때만 값이 있다',
-  })
-  leetcode: LeetcodeMetaResponse | null;
-
-  @ApiProperty({
-    type: ProgrammersMetaResponse,
-    nullable: true,
-    description: 'platform 이 programmers 일 때만 값이 있다',
-  })
-  programmers: ProgrammersMetaResponse | null;
 
   @ApiProperty({
     type: MyProblemStatusResponse,
@@ -171,8 +143,8 @@ export class ProblemDetailResponse extends ProblemListItemResponse {
   declare my: MyProblemRecordResponse | null;
 }
 
-/** 체감 맵기 투표 결과 */
-export class SpiceVoteResponse {
-  @ApiProperty({ enum: SpiceVoteValue, enumName: 'SpiceVoteValue' })
-  vote: SpiceVoteValue;
+/** 체감 온도 투표 결과 */
+export class TemperatureVoteResponse {
+  @ApiProperty({ enum: TemperatureVoteValue, enumName: 'TemperatureVoteValue' })
+  vote: TemperatureVoteValue;
 }

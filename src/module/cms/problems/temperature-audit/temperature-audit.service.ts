@@ -1,16 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { Paginated } from '@/common/pagination/paginated.js';
 import { PrismaService } from '@/lib/prisma/prisma.service.js';
-import type { SpiceAuditQuery } from './spice-audit.query.js';
-import type { SpiceAuditItemResponse } from './spice-audit.response.type.js';
+import type { TemperatureAuditQuery } from './temperature-audit.query.js';
+import type { TemperatureAuditItemResponse } from './temperature-audit.response.type.js';
 import {
-  judgeSpice,
+  judgeTemperature,
   VERDICT_ORDER,
-  type SpiceVoteCounts,
-} from './spice-judge.js';
+  type TemperatureVoteCounts,
+} from './temperature-judge.js';
 
 @Injectable()
-export class SpiceAuditService {
+export class TemperatureAuditService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -18,8 +18,8 @@ export class SpiceAuditService {
    * (문제 수천 개까지는 충분하다. 더 많아지면 SQL 로 옮긴다)
    */
   async list(
-    query: SpiceAuditQuery,
-  ): Promise<Paginated<SpiceAuditItemResponse>> {
+    query: TemperatureAuditQuery,
+  ): Promise<Paginated<TemperatureAuditItemResponse>> {
     const [problems, groups] = await this.prisma.$transaction([
       this.prisma.problem.findMany({
         select: {
@@ -27,17 +27,17 @@ export class SpiceAuditService {
           platform: true,
           externalId: true,
           title: true,
-          spice: true,
+          temperature: true,
         },
       }),
-      this.prisma.spiceVote.groupBy({
+      this.prisma.temperatureVote.groupBy({
         by: ['problemId', 'vote'],
         orderBy: { problemId: 'asc' },
         _count: { _all: true },
       }),
     ]);
 
-    const counts = new Map<string, SpiceVoteCounts>();
+    const counts = new Map<string, TemperatureVoteCounts>();
     for (const group of groups) {
       const c = counts.get(group.problemId) ?? {
         easier: 0,
@@ -51,7 +51,7 @@ export class SpiceAuditService {
       counts.set(group.problemId, c);
     }
 
-    const items: SpiceAuditItemResponse[] = problems
+    const items: TemperatureAuditItemResponse[] = problems
       .map((problem) => {
         const votes = counts.get(problem.id) ?? {
           easier: 0,
@@ -59,7 +59,11 @@ export class SpiceAuditService {
           harder: 0,
           total: 0,
         };
-        return { ...problem, votes, ...judgeSpice(votes, problem.spice) };
+        return {
+          ...problem,
+          votes,
+          ...judgeTemperature(votes, problem.temperature),
+        };
       })
       .filter((item) => !query.verdict || item.verdict === query.verdict)
       // 조정이 필요한 것 먼저, 그 안에서 쏠림이 큰 순

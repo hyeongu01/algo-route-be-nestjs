@@ -34,9 +34,6 @@ import {
 const BAD_REQUEST = [
   '형식이 틀림. error.code:',
   '- invalid_external_id: 플랫폼의 식별자 형식이 아님',
-  '- meta_required: 플랫폼 정보(leetcode/programmers)가 없음',
-  '- meta_platform_mismatch: 다른 플랫폼의 정보를 보냄',
-  '- invalid_meta: 플랫폼 정보 값이 틀림',
   '- unknown_tags: 없는 태그 slug',
 ].join('\n');
 
@@ -72,7 +69,7 @@ export class CmsProblemsController {
    *
    * @remarks
    * 본문은 저장하지 않는다. 원문 링크는 platform, externalId 로 만든다.
-   * platform 에 맞는 정보(leetcode 또는 programmers) 하나를 꼭 보낸다.
+   * summary, constraints, temperature 는 원문을 보고 우리가 직접 쓴다.
    */
   @Post()
   @ApiSuccessResponse(CmsProblemDetailResponse, { status: 201 })

@@ -5,14 +5,17 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '@/lib/prisma/prisma.service.js';
 import type { Prisma } from '@/lib/prisma/generated/client.js';
-import type { Platform, SpiceVoteValue } from '@/lib/prisma/generated/enums.js';
+import type {
+  Platform,
+  TemperatureVoteValue,
+} from '@/lib/prisma/generated/enums.js';
 import type { ProblemListQuery } from './dto/problem-list.query.js';
 import type { CreateAttemptBody } from './dto/create-attempt.body.js';
 import { toAttempt, toDetail, toListItem } from './problem.mapper.js';
 import type {
   AttemptResponse,
   ProblemDetailResponse,
-  SpiceVoteResponse,
+  TemperatureVoteResponse,
   ProblemListItemResponse,
 } from './type/problem.response.type.js';
 import { Paginated } from '@/common/pagination/paginated.js';
@@ -22,8 +25,12 @@ const ORDER_BY: Record<
   ProblemListQuery['sort'],
   Prisma.ProblemOrderByWithRelationInput[]
 > = {
-  'spice-asc': [{ spice: 'asc' }, { title: 'asc' }, { id: 'asc' }],
-  'spice-desc': [{ spice: 'desc' }, { title: 'asc' }, { id: 'asc' }],
+  'temperature-asc': [{ temperature: 'asc' }, { title: 'asc' }, { id: 'asc' }],
+  'temperature-desc': [
+    { temperature: 'desc' },
+    { title: 'asc' },
+    { id: 'asc' },
+  ],
   title: [{ title: 'asc' }, { id: 'asc' }],
 };
 
@@ -58,7 +65,7 @@ export class ProblemsService {
               select: { result: true, createdAt: true },
               orderBy: { createdAt: 'desc' },
             },
-            spiceVotes: { where: { userId }, select: { vote: true } },
+            temperatureVotes: { where: { userId }, select: { vote: true } },
           }),
         },
       }),
@@ -68,7 +75,7 @@ export class ProblemsService {
       toListItem(
         problem,
         userId ? (problem.attempts ?? []) : null,
-        problem.spiceVotes?.[0]?.vote ?? null,
+        problem.temperatureVotes?.[0]?.vote ?? null,
       ),
     );
     return Paginated.of(items, query, total);
@@ -85,7 +92,7 @@ export class ProblemsService {
         tags: TAGS,
         ...(userId && {
           attempts: { where: { userId }, orderBy: { createdAt: 'desc' } },
-          spiceVotes: { where: { userId }, select: { vote: true } },
+          temperatureVotes: { where: { userId }, select: { vote: true } },
         }),
       },
     });
@@ -94,7 +101,7 @@ export class ProblemsService {
     return toDetail(
       problem,
       userId ? (problem.attempts ?? []) : null,
-      problem.spiceVotes?.[0]?.vote ?? null,
+      problem.temperatureVotes?.[0]?.vote ?? null,
     );
   }
 
@@ -123,15 +130,15 @@ export class ProblemsService {
   }
 
   /**
-   * 체감 맵기 투표. 풀이 기록(통과·실패 모두)이 있어야 한다. 다시 보내면 덮어쓴다.
+   * 체감 온도 투표. 풀이 기록(통과·실패 모두)이 있어야 한다. 다시 보내면 덮어쓴다.
    * 기록이 없으면 403 (error.code: no_attempts)
    */
-  async voteSpice(
+  async voteTemperature(
     platform: Platform,
     externalId: string,
     userId: string,
-    vote: SpiceVoteValue,
-  ): Promise<SpiceVoteResponse> {
+    vote: TemperatureVoteValue,
+  ): Promise<TemperatureVoteResponse> {
     const problemId = await this.findProblemId(platform, externalId);
 
     const attempted = await this.prisma.attempt.findFirst({
@@ -145,7 +152,7 @@ export class ProblemsService {
       });
     }
 
-    const saved = await this.prisma.spiceVote.upsert({
+    const saved = await this.prisma.temperatureVote.upsert({
       where: { userId_problemId: { userId, problemId } },
       create: { userId, problemId, vote },
       update: { vote },
@@ -172,8 +179,8 @@ export class ProblemsService {
       q,
       tags,
       tagsMatch,
-      spiceMin,
-      spiceMax,
+      temperatureMin,
+      temperatureMax,
       exclude,
       status,
     }: ProblemListQuery,
@@ -185,8 +192,8 @@ export class ProblemsService {
       and.push({ title: { contains: q.trim(), mode: 'insensitive' } });
     }
     and.push(...tagsWhere({ tags, tagsMatch }));
-    if (spiceMin !== undefined || spiceMax !== undefined) {
-      and.push({ spice: { gte: spiceMin, lte: spiceMax } });
+    if (temperatureMin !== undefined || temperatureMax !== undefined) {
+      and.push({ temperature: { gte: temperatureMin, lte: temperatureMax } });
     }
     if (exclude) and.push({ id: { not: exclude } });
     if (status) and.push(this.statusFilter(status, userId));
