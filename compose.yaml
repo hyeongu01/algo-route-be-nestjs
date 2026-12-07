@@ -19,6 +19,8 @@ x-app-base: &app-base
     redis:
       condition: service_healthy
   restart: unless-stopped
+  # tini 가 PID 1 을 맡아 신호를 node 에 전달하고 좀비 프로세스를 거둔다
+  init: true
   stop_grace_period: 30s
   networks:
     - backend
