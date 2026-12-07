@@ -55,6 +55,8 @@ model User {
   identities       UserIdentity[]
   attempts         Attempt[]
   temperatureVotes TemperatureVote[]
+  onboarding       UserOnboarding?
+  preference       UserPreference?
 
   @@map("user")
 }
@@ -191,4 +193,31 @@ model TemperatureVote {
   /// 문제별 집계 (CMS 감사)
   @@index([problemId])
   @@map("temperature_vote")
+}
+
+/// 온보딩 결과 (초기 온도). 사용자당 하나, 다시 하면 덮어쓴다
+model UserOnboarding {
+  userId      String   @id @map("user_id") @db.Char(26)
+  /// 추정한 초기 온도 0~100 (DB CHECK). 실제 값은 10~90
+  temperature Int      @db.SmallInt
+  /// 답변 스냅샷 [{ problemId, platform, externalId, temperature, easy }]. temperature 는 답한 시점의 문제 온도
+  answers     Json
+  completedAt DateTime @default(now()) @map("completed_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_onboarding")
+}
+
+/// 기기 간 동기화하는 사용자 설정. 행이 없으면 기본값 (플랫폼 전부, 언어 없음)
+model UserPreference {
+  userId          String     @id @map("user_id") @db.Char(26)
+  /// 추천 대상 플랫폼. 1개 이상 (DB CHECK)
+  platforms       Platform[]
+  defaultLanguage Language?  @map("default_language")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preference")
 }

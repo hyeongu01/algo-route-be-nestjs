@@ -4,7 +4,7 @@
 - branch: feat/onboarding
 - base-branch: feat/temperature
 - frontend-plan: algo-route/docs/api-plans/onboarding.md
-- status: draft
+- status: done
 
 ## 목표
 
@@ -176,7 +176,7 @@ model User {
 
 | ID | 제목 | depends | branch | status |
 |---|---|---|---|---|
-| B1 | 온보딩·설정 저장 API (스키마·마이그레이션·모듈·테스트) | - | feat/onboarding | todo |
+| B1 | 온보딩·설정 저장 API (스키마·마이그레이션·모듈·테스트) | - | feat/onboarding | done |
 
 ### B1 — 온보딩·설정 저장 API
 
