@@ -48,18 +48,28 @@ export class HttpExceptionFilter implements ExceptionFilter {
   }
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /** HttpException 의 getResponse() 에서 프론트가 쓸 정보만 꺼낸다 */
 export function toErrorDetail(exception: HttpException): ErrorDetail {
   const detail: ErrorDetail = { name: exception.constructor.name };
   const response = exception.getResponse();
   if (typeof response !== 'object' || response === null) return detail;
 
-  const { errorCode, message } = response as {
+  const { errorCode, message, details } = response as {
     errorCode?: unknown;
     message?: unknown;
+    details?: unknown;
   };
   if (typeof errorCode === 'string') detail.code = errorCode;
-  // ValidationPipe 는 항목별 메시지를 배열로 담는다
-  if (Array.isArray(message)) detail.details = message.map(String);
+  if (isPlainObject(details)) {
+    // 예외가 직접 담은 부가 정보 (예: AI 한도 초과의 feature, limit, resetAt)
+    detail.details = details;
+  } else if (Array.isArray(message)) {
+    // ValidationPipe 는 항목별 메시지를 배열로 담는다
+    detail.details = message.map(String);
+  }
   return detail;
 }

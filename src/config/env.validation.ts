@@ -61,9 +61,10 @@ class EnvVariable {
   @IsString()
   DB_CA_PATH?: string;
 
-  // --- anthropic ---
+  // --- LLM ---
+  @IsOptional()
   @IsEnum(LlmProvider)
-  LLM_PROVIDER: string;
+  LLM_PROVIDER?: LlmProvider;
 
   @ValidateIf((env: EnvVariable) => env.LLM_PROVIDER === LlmProvider.ANTHROPIC)
   @IsNotEmpty()
@@ -79,6 +80,16 @@ class EnvVariable {
   @IsNotEmpty()
   @IsString()
   OPENROUTER_API_KEY?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  AI_RECOMMEND_DAILY_LIMIT: number = 5;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  AI_ANALYSIS_DAILY_LIMIT: number = 5;
 
   // --- oauth ---
   @IsNotEmpty()

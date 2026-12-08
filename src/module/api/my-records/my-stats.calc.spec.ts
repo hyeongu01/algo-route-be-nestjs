@@ -45,7 +45,6 @@ describe('computeMyStats', () => {
       activeDays: 0,
       weeklySolved: 0,
       temperature: null,
-      monthly: [],
       daily: [],
       byBand: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
       byPlatform: { leetcode: 0, programmers: 0 },
@@ -109,7 +108,7 @@ describe('computeMyStats', () => {
     expect(res.activeDays).toBe(2);
   });
 
-  it('daily 는 기간 밖을 빼고 0인 날 없이 오름차순, monthly 는 오름차순', () => {
+  it('daily 는 기간 밖을 빼고 0인 날 없이 오름차순, monthly 는 최근 6개월 0 포함', () => {
     const res = computeMyStats(
       input({
         solved: [
@@ -128,6 +127,9 @@ describe('computeMyStats', () => {
       { date: '2026-12-05', count: 1 },
     ]);
     expect(res.monthly).toEqual([
+      { month: '2026-07', count: 0 },
+      { month: '2026-08', count: 0 },
+      { month: '2026-09', count: 0 },
       { month: '2026-10', count: 1 },
       { month: '2026-11', count: 2 },
       { month: '2026-12', count: 1 },
@@ -177,5 +179,42 @@ describe('computeMyStats', () => {
       }),
     });
     expect(res.topics[1]).toMatchObject({ solved: 1, unsolved: 1 });
+  });
+
+  it('monthly 는 푼 문제가 없어도 최근 6개월을 0 으로, 6개월보다 오래된 달은 뺀다', () => {
+    const empty = computeMyStats(input(), opts);
+    expect(empty.monthly.map((m) => m.month)).toEqual([
+      '2026-07',
+      '2026-08',
+      '2026-09',
+      '2026-10',
+      '2026-11',
+      '2026-12',
+    ]);
+    expect(empty.monthly.every((m) => m.count === 0)).toBe(true);
+
+    const old = computeMyStats(
+      input({ solved: [solved('a', '2026-06-30T00:00:00Z')] }),
+      opts,
+    );
+    expect(old.monthly.every((m) => m.count === 0)).toBe(true);
+  });
+
+  it('monthly 는 연도 경계를 넘는다 (KST 기준 달)', () => {
+    const res = computeMyStats(
+      input({
+        // KST 2026-01-01 00:30 → 1월
+        solved: [solved('a', '2025-12-31T15:30:00Z')],
+      }),
+      { ...opts, today: '2026-02-10' },
+    );
+    expect(res.monthly).toEqual([
+      { month: '2025-09', count: 0 },
+      { month: '2025-10', count: 0 },
+      { month: '2025-11', count: 0 },
+      { month: '2025-12', count: 0 },
+      { month: '2026-01', count: 1 },
+      { month: '2026-02', count: 0 },
+    ]);
   });
 });

@@ -67,7 +67,7 @@ export class CreateProblemBody {
     nullable: true,
     maxLength: 1000,
     description:
-      '우리가 쓴 문제 요약 (원문 복사 금지). AI 평가 문맥. 빈 문자열·null 이면 비운다',
+      'AI 풀이 평가(분석)에 넣는 문제 요약. 사용자에게 노출하지 않는다. 원문 복사 금지, 풀이·힌트 금지. 빈 문자열·null 이면 비운다',
   })
   @IsOptional()
   @Transform(trimOrNull)
@@ -80,7 +80,7 @@ export class CreateProblemBody {
     nullable: true,
     maxLength: 1000,
     description:
-      '입력 제한, 한 줄에 하나 (예: "1 ≤ n ≤ 10^4"). 빈 문자열·null 이면 비운다',
+      'AI 풀이 평가(분석)에 넣는 입력 제한, 한 줄에 하나 (예: "1 ≤ n ≤ 10^4"). 사용자에게 노출하지 않는다. 빈 문자열·null 이면 비운다',
   })
   @IsOptional()
   @Transform(trimOrNull)

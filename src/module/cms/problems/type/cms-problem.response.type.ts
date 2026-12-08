@@ -47,9 +47,19 @@ export class CmsProblemListItemResponse {
 }
 
 export class CmsProblemDetailResponse extends CmsProblemListItemResponse {
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'AI 풀이 평가(분석)에 넣는 문제 요약. 사용자에게 노출하지 않는다. 원문 복사 금지, 풀이·힌트 금지',
+  })
   summary: string | null;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'AI 풀이 평가(분석)에 넣는 입력 제한, 한 줄에 하나. 사용자에게 노출하지 않는다',
+  })
   constraints: string | null;
 }

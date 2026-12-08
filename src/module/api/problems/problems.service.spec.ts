@@ -1,22 +1,43 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '@/lib/prisma/prisma.service.js';
+import type { TagLevelsService } from '@/module/api/tag-levels/tag-levels.service.js';
 import { ProblemsService } from './problems.service.js';
 import type { CreateAttemptBody } from './dto/create-attempt.body.js';
 import { ProblemListQuery } from './dto/problem-list.query.js';
 
 const createdAt = new Date('2026-12-06T00:00:00Z');
 
-function setup(problem: { id: string } | null = { id: 'p1' }) {
+const fakeTagLevels = () => ({
+  lock: vi.fn().mockResolvedValue(undefined),
+  onSolved: vi.fn().mockResolvedValue(undefined),
+});
+const asTagLevels = (t: ReturnType<typeof fakeTagLevels>) =>
+  t as unknown as TagLevelsService;
+
+function setup(
+  problem: Record<string, unknown> | null = {
+    id: 'p1',
+    temperature: 40,
+    tags: [{ tagId: 't1' }, { tagId: 't2' }],
+  },
+) {
   const prisma = {
     problem: { findUnique: vi.fn().mockResolvedValue(problem) },
     attempt: {
       create: vi.fn(({ data }: { data: Record<string, unknown> }) =>
         Promise.resolve({ id: 'a1', createdAt, ...data }),
       ),
+      findFirst: vi.fn().mockResolvedValue(null),
     },
+    // 트랜잭션 콜백에는 같은 가짜 클라이언트를 넘긴다
+    $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
   };
-  const service = new ProblemsService(prisma as unknown as PrismaService);
-  return { service, prisma };
+  const tagLevels = fakeTagLevels();
+  const service = new ProblemsService(
+    prisma as unknown as PrismaService,
+    asTagLevels(tagLevels),
+  );
+  return { service, prisma, tagLevels };
 }
 
 const body = (over: Partial<CreateAttemptBody> = {}): CreateAttemptBody => ({
@@ -37,16 +58,19 @@ describe('ProblemsService.createAttempt', () => {
       body({ memo: '해시', seconds: 300 }),
     );
 
-    expect(prisma.problem.findUnique).toHaveBeenCalledWith({
-      where: {
-        platform_externalId: { platform: 'leetcode', externalId: 'two-sum' },
-      },
-      select: { id: true },
-    });
+    expect(prisma.problem.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          platform_externalId: { platform: 'leetcode', externalId: 'two-sum' },
+        },
+      }),
+    );
     expect(prisma.attempt.create).toHaveBeenCalledWith({
       data: {
         userId: 'u1',
         problemId: 'p1',
+        temperature: 40,
+        tagIds: ['t1', 't2'],
         result: 'solved',
         language: 'python',
         code: 'print(1)',
@@ -64,6 +88,7 @@ describe('ProblemsService.createAttempt', () => {
       seconds: 300,
       blocker: null,
       createdAt: expect.objectContaining({ utc: createdAt.getTime() }),
+      aiAnalysis: null,
     });
   });
 
@@ -96,7 +121,10 @@ describe('ProblemsService.list 필터', () => {
       },
       $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     };
-    const service = new ProblemsService(prisma as unknown as PrismaService);
+    const service = new ProblemsService(
+      prisma as unknown as PrismaService,
+      asTagLevels(fakeTagLevels()),
+    );
     /** count 에 넘긴 where 의 AND 조건들 */
     const conditionsOf = async (query: Partial<ProblemListQuery>) => {
       await service.list(Object.assign(new ProblemListQuery(), query), null);
@@ -108,6 +136,38 @@ describe('ProblemsService.list 필터', () => {
     };
     return { conditionsOf };
   }
+
+  it('status 는 진행 중 풀이를 반영한다 (solved > in_progress > failed > unsolved)', async () => {
+    const statusWhere = async (status: ProblemListQuery['status']) => {
+      const prisma = {
+        problem: {
+          count: vi.fn().mockResolvedValue(0),
+          findMany: vi.fn().mockResolvedValue([]),
+        },
+        $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+      };
+      const service = new ProblemsService(
+        prisma as unknown as PrismaService,
+        asTagLevels(fakeTagLevels()),
+      );
+      await service.list(
+        Object.assign(new ProblemListQuery(), { status }),
+        'u1',
+      );
+      return prisma.problem.count.mock.calls[0][0].where.AND.at(-1);
+    };
+    expect(await statusWhere('in_progress')).toEqual({
+      attempts: { none: { userId: 'u1', result: 'solved' } },
+      attemptDrafts: { some: { userId: 'u1' } },
+    });
+    expect(await statusWhere('failed')).toMatchObject({
+      attemptDrafts: { none: { userId: 'u1' } },
+    });
+    expect(await statusWhere('unsolved')).toEqual({
+      attempts: { none: { userId: 'u1' } },
+      attemptDrafts: { none: { userId: 'u1' } },
+    });
+  });
 
   it('tags 는 기본(all)이면 태그마다 조건을 건다', async () => {
     const { conditionsOf } = setupList();
@@ -192,7 +252,10 @@ describe('ProblemsService.voteTemperature', () => {
         ),
       },
     };
-    const service = new ProblemsService(prisma as unknown as PrismaService);
+    const service = new ProblemsService(
+      prisma as unknown as PrismaService,
+      asTagLevels(fakeTagLevels()),
+    );
     return { service, prisma };
   }
 
@@ -260,7 +323,10 @@ describe('ProblemsService.list 내 투표', () => {
       },
       $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     };
-    const service = new ProblemsService(prisma as unknown as PrismaService);
+    const service = new ProblemsService(
+      prisma as unknown as PrismaService,
+      asTagLevels(fakeTagLevels()),
+    );
 
     const page = await service.list(new ProblemListQuery(), 'u1');
 
@@ -272,5 +338,94 @@ describe('ProblemsService.list 내 투표', () => {
         }),
       }),
     );
+  });
+});
+
+describe('ProblemsService.detail 내 기록', () => {
+  it('로그인했으면 내 기록을 AI 분석과 함께 조회한다', async () => {
+    const { service, prisma } = setup();
+    prisma.problem.findUnique.mockResolvedValueOnce({
+      id: 'p1',
+      platform: 'leetcode',
+      externalId: 'two-sum',
+      title: 'Two Sum',
+      url: 'https://leetcode.com/problems/two-sum',
+      temperature: 10,
+      summary: null,
+      constraints: null,
+      tags: [],
+      temperatureVotes: [],
+      attempts: [
+        {
+          id: 'a1',
+          result: 'solved',
+          language: 'python',
+          code: 'pass',
+          memo: '',
+          seconds: null,
+          blocker: null,
+          createdAt,
+          aiAnalysis: {
+            attemptId: 'a1',
+            summary: '요약',
+            timeComplexity: 'O(n)',
+            suggestions: [],
+            createdAt,
+          },
+        },
+      ],
+    });
+    const detail = await service.detail('leetcode', 'two-sum', 'u1');
+    expect(prisma.problem.findUnique.mock.calls[0][0]).toMatchObject({
+      include: {
+        attempts: { where: { userId: 'u1' }, include: { aiAnalysis: true } },
+      },
+    });
+    expect(detail.my?.attempts[0].aiAnalysis?.summary).toBe('요약');
+  });
+});
+
+describe('ProblemsService.createAttempt 숙련도', () => {
+  it('통과 기록은 잠금 후 같은 문제의 이전 통과와 함께 숙련도를 갱신한다', async () => {
+    const { service, prisma, tagLevels } = setup();
+    const previous = {
+      temperature: 30,
+      tagIds: ['t1'],
+      createdAt: new Date('2026-12-01T00:00:00Z'),
+    };
+    prisma.attempt.findFirst.mockResolvedValueOnce(previous);
+
+    await service.createAttempt('leetcode', 'two-sum', 'u1', body());
+
+    expect(prisma.$transaction).toHaveBeenCalledOnce();
+    expect(tagLevels.lock).toHaveBeenCalledWith(prisma, 'u1');
+    expect(prisma.attempt.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u1', problemId: 'p1', result: 'solved' },
+      }),
+    );
+    expect(tagLevels.onSolved).toHaveBeenCalledWith(
+      prisma,
+      'u1',
+      expect.objectContaining({ temperature: 40, tagIds: ['t1', 't2'] }),
+      previous,
+    );
+    // 이전 통과를 기록을 만들기 전에 찾는다 (방금 만든 기록이 previous 가 되지 않게)
+    expect(prisma.attempt.findFirst.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.attempt.create.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('실패 기록은 숙련도를 갱신하지 않는다', async () => {
+    const { service, prisma, tagLevels } = setup();
+    await service.createAttempt(
+      'leetcode',
+      'two-sum',
+      'u1',
+      body({ result: 'failed' }),
+    );
+    expect(tagLevels.lock).not.toHaveBeenCalled();
+    expect(tagLevels.onSolved).not.toHaveBeenCalled();
+    expect(prisma.attempt.create).toHaveBeenCalledOnce();
   });
 });

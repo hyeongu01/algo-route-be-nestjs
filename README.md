@@ -31,6 +31,12 @@
 $ npm install
 ```
 
+## LLM 및 AI 일일 한도
+
+LLM 설정은 선택 사항이다. 사용하려면 `LLM_PROVIDER=anthropic`과 `ANTHROPIC_API_KEY`를 설정한다. `openai`와 `openrouter`는 각각 별도 SDK 설치와 해당 API 키가 필요하다.
+
+`AI_RECOMMEND_DAILY_LIMIT`와 `AI_ANALYSIS_DAILY_LIMIT`는 각각 AI 추천과 분석의 일일 한도 설정값이다. 둘 다 기본값은 5이며 0 이상의 정수를 받는다.
+
 ## Compile and run the project
 
 ```bash

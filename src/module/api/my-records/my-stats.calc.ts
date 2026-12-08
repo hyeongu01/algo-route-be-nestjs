@@ -1,4 +1,15 @@
 import { addDays, kstDay, kstMonth } from '@/common/utils/kst-date.js';
+
+/** monthly 에 담는 달 수 (이번 달 포함) */
+export const MONTHLY_MONTHS = 6;
+
+/** YYYY-MM 에서 n달 전 (월·연 경계를 넘는다) */
+function monthsBefore(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const index = y * 12 + (m - 1) - n;
+  const year = Math.floor(index / 12);
+  return `${year}-${String((index % 12) + 1).padStart(2, '0')}`;
+}
 import { DateResponse } from '@/common/type/date.response.type.js';
 import type { Platform } from '@/lib/prisma/generated/enums.js';
 import { bandOf, scoreOf } from '@/lib/problem/score.js';
@@ -33,7 +44,7 @@ const mean = (values: number[]): number =>
 export function computeMyStats(
   input: MyStatsInput,
   opts: { today: string; heatmapWeeks: number },
-): MyStatsResponse {
+): Omit<MyStatsResponse, 'level' | 'inProgress'> {
   const { today, heatmapWeeks } = opts;
   const { solved } = input;
 
@@ -108,9 +119,11 @@ export function computeMyStats(
         lastSolvedAt: s ? DateResponse.from(s.last) : null,
       };
     }),
-    monthly: [...monthlyCounts]
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([month, count]) => ({ month, count })),
+    // 이번 달까지 최근 MONTHLY_MONTHS 달, 오래된 달부터. 푼 문제가 없는 달은 0
+    monthly: Array.from({ length: MONTHLY_MONTHS }, (_, i) => {
+      const month = monthsBefore(today.slice(0, 7), MONTHLY_MONTHS - 1 - i);
+      return { month, count: monthlyCounts.get(month) ?? 0 };
+    }),
     daily: [...dailyCounts]
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([date, count]) => ({ date, count })),

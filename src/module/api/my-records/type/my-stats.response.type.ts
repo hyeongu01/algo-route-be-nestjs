@@ -2,6 +2,7 @@ import { ApiProperty, ApiSchema } from '@nestjs/swagger';
 import { DateResponse } from '@/common/type/date.response.type.js';
 import { TEMPERATURE_MAX, TEMPERATURE_MIN } from '@/lib/problem/temperature.js';
 import { TagResponse } from '@/module/api/tags/type/tag.response.type.js';
+import { OverallLevelResponse } from '@/module/api/tag-levels/type/tag-level.response.type.js';
 
 const INT = { type: 'integer' } as const;
 
@@ -101,11 +102,27 @@ export class MyStatsResponse {
   })
   solved: number;
 
-  @ApiProperty({ ...INT, description: '시도한 문제 수 (통과·실패 모두)' })
+  @ApiProperty({
+    ...INT,
+    description: '시도한 문제 수 (완료 기록이 있는 문제, 통과·실패 모두)',
+  })
   attempted: number;
+
+  @ApiProperty({
+    ...INT,
+    description: '시도중인 문제 수 (통과 없이 진행 중인 풀이가 있는 문제)',
+  })
+  inProgress: number;
 
   @ApiProperty({ ...INT, description: '서비스 전체 문제 수' })
   totalProblems: number;
+
+  @ApiProperty({
+    type: OverallLevelResponse,
+    description:
+      '전체 숙련도. 태그별 숙련도(/users/me/tag-levels)와 같은 식을 모든 통과 기록에 쓴 값',
+  })
+  level: OverallLevelResponse;
 
   @ApiProperty({ type: TemperatureBandCountsResponse })
   byBand: TemperatureBandCountsResponse;
@@ -147,7 +164,8 @@ export class MyStatsResponse {
 
   @ApiProperty({
     type: [MonthlyCountResponse],
-    description: '첫 통과 월별 문제 수, 오래된 달부터. 0인 달은 없음',
+    description:
+      '최근 6개월(이번 달 포함, KST) 첫 통과 문제 수. 항상 6개, 오래된 달부터. 푼 문제가 없는 달은 0',
   })
   monthly: MonthlyCountResponse[];
 

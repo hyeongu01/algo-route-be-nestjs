@@ -14,7 +14,13 @@ import { TagFilterPageQuery } from '@/lib/problem/tag-filter.query.js';
 import { Platform } from '@/lib/prisma/generated/enums.js';
 import { TEMPERATURE_MAX, TEMPERATURE_MIN } from '@/lib/problem/temperature.js';
 
-export const MY_STATUSES = ['solved', 'failed', 'unsolved'] as const;
+/** 내 풀이 상태. 우선순위 solved > in_progress > failed > unsolved */
+export const MY_STATUSES = [
+  'solved',
+  'in_progress',
+  'failed',
+  'unsolved',
+] as const;
 export type MyStatus = (typeof MY_STATUSES)[number];
 
 export const PROBLEM_SORTS = [
@@ -79,7 +85,7 @@ export class ProblemListQuery extends TagFilterPageQuery {
   @ApiPropertyOptional({
     enum: MY_STATUSES,
     description:
-      '내 풀이 상태. solved: 통과 기록이 있음, failed: 기록은 있지만 통과 없음, unsolved: 기록 없음. 로그인하지 않으면 모든 문제가 unsolved 다',
+      '내 풀이 상태. solved: 통과 기록이 있음, in_progress: 통과 없이 진행 중인 풀이가 있음, failed: 실패 기록만 있음, unsolved: 기록·진행 중 풀이 없음. 로그인하지 않으면 모든 문제가 unsolved 다',
   })
   @IsOptional()
   @IsIn(MY_STATUSES)

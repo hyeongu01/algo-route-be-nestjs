@@ -73,11 +73,16 @@ export class ErrorDetail {
   code?: string;
 
   @ApiPropertyOptional({
-    type: [String],
-    description: '입력값 검증 실패일 때만 있다. 항목별 메시지 배열',
+    description:
+      '있을 때만. 입력값 검증 실패면 항목별 메시지 배열, 예외가 부가 정보를 담았으면 객체 ' +
+      '(예: AI_QUOTA_EXCEEDED 는 { feature, limit, remaining, resetAt(epoch ms) })',
+    oneOf: [
+      { type: 'array', items: { type: 'string' } },
+      { type: 'object', additionalProperties: true },
+    ],
     example: ['email must be an email'],
   })
-  details?: string[];
+  details?: string[] | Record<string, unknown>;
 }
 
 /** 에러 응답 (4xx, 5xx) */

@@ -59,6 +59,8 @@ model User {
   preference       UserPreference?
   boardQuestions   BoardQuestion[]
   boardAnswers     BoardAnswer[]
+  tagLevels        UserTagLevel[]
+  attemptDrafts    AttemptDraft[]
 
   @@map("user")
 }
@@ -94,9 +96,11 @@ model Problem {
   url         String
   /// 서비스 난이도(온도) 0~100, 높을수록 어렵다. 관리자가 정한다 (DB CHECK)
   temperature Int      @db.SmallInt
-  /// 우리가 쓴 문제 요약 (원문 복사 금지). AI 평가 문맥
+  /// AI 풀이 평가(분석)에 넣는 문제 요약. 사용자에게 노출하지 않는다 (CMS 에서만 읽고 쓴다).
+  /// 우리가 쓴다. 원문 복사 금지, 풀이·힌트 금지
   summary     String?
-  /// 입력 제한 (예: "1 ≤ n ≤ 10^4"). AI 가 시간복잡도를 평가하는 기준
+  /// AI 풀이 평가(분석)에 넣는 입력 제한, 한 줄에 하나 (예: "1 ≤ n ≤ 10^4"). 시간복잡도 평가 기준.
+  /// 사용자에게 노출하지 않는다 (CMS 에서만 읽고 쓴다)
   constraints String?
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -104,6 +108,7 @@ model Problem {
 
   tags             ProblemTag[]
   attempts         Attempt[]
+  attemptDrafts    AttemptDraft[]
   temperatureVotes TemperatureVote[]
   boardQuestions   BoardQuestion[]
 
@@ -150,29 +155,73 @@ enum Language {
   javascript
 }
 
-/// 풀이 기록 1건. 사용자가 외부 사이트에서 푼 뒤 남긴다. AI 평가는 나중에 별도 모델로 붙인다.
+/// 풀이 기록 1건. 사용자가 외부 사이트에서 푼 뒤 남긴다. AI 분석 결과는 AttemptAnalysis 에 둔다.
 model Attempt {
-  id        String        @id @default(ulid()) @db.Char(26)
-  userId    String        @map("user_id") @db.Char(26)
-  problemId String        @map("problem_id") @db.Char(26)
-  result    AttemptResult
-  language  Language
-  code      String
-  memo      String        @default("")
+  id          String        @id @default(ulid()) @db.Char(26)
+  userId      String        @map("user_id") @db.Char(26)
+  problemId   String        @map("problem_id") @db.Char(26)
+  result      AttemptResult
+  language    Language
+  code        String
+  memo        String        @default("")
   /// 풀이에 걸린 시간 (초)
-  seconds   Int?
+  seconds     Int?
   /// 실패했을 때 막힌 지점 (예: "시간 초과")
-  blocker   String?
-  createdAt DateTime      @default(now()) @map("created_at")
+  blocker     String?
+  /// 기록할 때의 문제 온도 (스냅샷). CMS 가 문제 온도를 바꿔도 그대로다. 숙련도 계산에 쓴다 (DB CHECK 0~100)
+  temperature Int           @db.SmallInt
+  /// 기록할 때의 문제 태그 id (스냅샷). 태그 이름이 바뀌어도 같은 태그, 지워진 태그 id 는 무시한다
+  tagIds      String[]      @map("tag_ids") @db.Char(26)
+  createdAt   DateTime      @default(now()) @map("created_at")
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// 풀이 기록이 있는 문제는 지울 수 없다 (사용자 기록이 함께 사라지지 않게)
   problem Problem @relation(fields: [problemId], references: [id], onDelete: Restrict)
 
+  aiAnalysis AttemptAnalysis?
+
   /// 내 기록을 문제별로 찾는다 (목록의 풀이 상태, 상세의 기록)
   @@index([userId, problemId, createdAt])
   @@index([problemId])
   @@map("attempt")
+}
+
+/// 진행 중인 풀이 (사용자 × 문제당 하나). "문제 풀기"를 누르면 만들고 풀이 중 내용을 계속 저장한다.
+/// 끝내면 완료 기록(Attempt)을 만들고 이 행은 지운다. "처음부터"면 그냥 지운다.
+/// 완료 기록만 Attempt 에 두려고 따로 둔다 (통계·랭킹·숙련도·투표 자격은 Attempt 만 본다)
+model AttemptDraft {
+  id        String    @id @default(ulid()) @db.Char(26)
+  userId    String    @map("user_id") @db.Char(26)
+  problemId String    @map("problem_id") @db.Char(26)
+  /// 아직 고르지 않았으면 null
+  language  Language?
+  code      String    @default("")
+  memo      String    @default("")
+  /// 지금까지 걸린 시간 (초)
+  seconds   Int       @default(0)
+  /// 시작한 시각
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, problemId])
+  @@index([problemId])
+  @@map("attempt_draft")
+}
+
+/// 풀이 기록의 AI 분석 결과. 기록당 하나만 만들고, 같은 기록을 다시 분석하면 한도를 쓰지 않고 이걸 돌려준다
+model AttemptAnalysis {
+  attemptId      String   @id @map("attempt_id") @db.Char(26)
+  summary        String
+  timeComplexity String   @map("time_complexity")
+  suggestions    String[]
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@map("attempt_analysis")
 }
 
 /// 체감 온도 투표. 푼 기록(통과·실패 모두)이 있는 사용자만 문제마다 하나 남기고, 다시 보내면 덮어쓴다
@@ -196,6 +245,31 @@ model TemperatureVote {
   /// 문제별 집계 (CMS 감사)
   @@index([problemId])
   @@map("temperature_vote")
+}
+
+/// 사용자의 태그별 숙련도 상태 (src/lib/problem/tag-level.ts). 통과 기록을 남길 때 이어서 갱신하고,
+/// 조회할 때는 day 부터 지난 날만큼 감쇠해 레벨을 계산한다. 계산 값을 바꾸면 전체 기록으로 다시 만든다.
+/// 전체 숙련도는 tag_id = ALL_TAG_ID(0 26개) 행이다. 그래서 tag 외래 키가 없고, 태그를 지울 때 CMS 가 함께 지운다.
+/// 통과 기록이 반영된 사용자는 ALL 행이 반드시 있다 (없으면 전체 기록으로 다시 만든다)
+model UserTagLevel {
+  userId       String   @map("user_id") @db.Char(26)
+  tagId        String   @map("tag_id") @db.Char(26)
+  /// Σ wᵢ·sᵢ (day 기준 감쇠 반영, sᵢ = 기록할 때의 온도)
+  sum          Float
+  /// Σ wᵢ (day 기준 감쇠 반영)
+  weight       Float
+  /// 센 문제 수 (문제당 최근 통과 하나)
+  solvedCount  Int      @map("solved_count")
+  /// sum·weight 의 기준 날짜 (KST)
+  day          DateTime @db.Date
+  /// 이 태그로 마지막 통과한 시각
+  lastSolvedAt DateTime @map("last_solved_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, tagId])
+  @@index([tagId])
+  @@map("user_tag_level")
 }
 
 /// 온보딩 결과 (초기 온도). 사용자당 하나, 다시 하면 덮어쓴다

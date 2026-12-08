@@ -1,4 +1,5 @@
 import type { PrismaService } from '@/lib/prisma/prisma.service.js';
+import type { TagLevelsService } from '@/module/api/tag-levels/tag-levels.service.js';
 import { MyRecordsService } from './my-records.service.js';
 import { MyProblemsQuery } from './dto/my-problems.query.js';
 import { MyStatsQuery } from './dto/my-stats.query.js';
@@ -46,6 +47,17 @@ const full = (row: ReturnType<typeof attemptRow>) => ({
   memo: '',
   seconds: null,
   blocker: null,
+  // a1 만 분석해 둔 기록
+  aiAnalysis:
+    row.id === 'a1'
+      ? {
+          attemptId: 'a1',
+          summary: '요약',
+          timeComplexity: 'O(n)',
+          suggestions: [],
+          createdAt: new Date('2026-12-05T00:00:00Z'),
+        }
+      : null,
 });
 
 /**
@@ -119,15 +131,86 @@ function setup() {
     attempt: { groupBy: attemptGroupBy, findMany: attemptFindMany },
     problem: { findMany: problemFindMany, count: vi.fn() },
     tag: { findMany: vi.fn() },
+    attemptDraft: {
+      findMany: vi.fn().mockResolvedValue([] as unknown[]),
+      count: vi.fn().mockResolvedValue(0),
+    },
   };
-  const service = new MyRecordsService(prisma as unknown as PrismaService);
-  return { service, prisma };
+  const tagLevels = {
+    overall: vi.fn().mockResolvedValue({
+      value: 43.5,
+      onboarding: 30,
+      onboardingWeight: 0.4,
+    }),
+  };
+  const service = new MyRecordsService(
+    prisma as unknown as PrismaService,
+    tagLevels as unknown as TagLevelsService,
+  );
+  return { service, prisma, tagLevels };
 }
 
 const query = (over: Partial<MyProblemsQuery> = {}): MyProblemsQuery =>
   Object.assign(new MyProblemsQuery(), over);
 
 const ids = (res: { items: { id: string }[] }) => res.items.map((i) => i.id);
+
+const draftRow = (problemId: string, updatedAt: string) => ({
+  id: `d-${problemId}`,
+  userId: 'u1',
+  problemId,
+  language: null,
+  code: '',
+  memo: '',
+  seconds: 0,
+  createdAt: d(updatedAt),
+  updatedAt: d(updatedAt),
+});
+
+describe('MyRecordsService.listProblems 진행 중 풀이', () => {
+  /** p1(통과) 과 p3(실패만) 에 진행 중 풀이, p4 는 진행 중 풀이만 (12/05) */
+  function setupWithDrafts() {
+    const ctx = setup();
+    ctx.prisma.attemptDraft.findMany.mockResolvedValue([
+      draftRow('p1', '2026-12-01T12:00:00Z'),
+      draftRow('p3', '2026-12-02T00:00:00Z'),
+      draftRow('p4', '2026-12-05T00:00:00Z'),
+    ]);
+    return ctx;
+  }
+
+  it('진행 중 풀이만 있는 문제도 나오고, 최근 활동 순으로 정렬한다', async () => {
+    const res = await setupWithDrafts().service.listProblems('u1', query());
+    expect(ids(res)).toEqual(['p4', 'p3', 'p1', 'p2']);
+    const p4 = res.items[0];
+    expect(p4.my.status).toBe('in_progress');
+    expect(p4.record).toMatchObject({
+      firstAttemptedAt: null,
+      firstSolvedAt: null,
+      lastAttempt: null,
+      currentAttempt: expect.objectContaining({ id: 'd-p4' }),
+    });
+  });
+
+  it('상태: 통과했으면 진행 중이어도 solved, 실패만 있고 진행 중이면 in_progress', async () => {
+    const res = await setupWithDrafts().service.listProblems('u1', query());
+    const byId = Object.fromEntries(res.items.map((i) => [i.id, i]));
+    expect(byId.p1.my.status).toBe('solved');
+    expect(byId.p1.record.currentAttempt?.id).toBe('d-p1');
+    expect(byId.p3.my.status).toBe('in_progress');
+    expect(byId.p2.record.currentAttempt).toBeNull();
+  });
+
+  it('status 필터는 같은 우선순위로 거른다', async () => {
+    const statusIds = async (status: 'solved' | 'in_progress' | 'failed') =>
+      ids(
+        await setupWithDrafts().service.listProblems('u1', query({ status })),
+      );
+    expect(await statusIds('solved')).toEqual(['p1', 'p2']);
+    expect(await statusIds('in_progress')).toEqual(['p4', 'p3']);
+    expect(await statusIds('failed')).toEqual([]);
+  });
+});
 
 describe('MyRecordsService.listProblems', () => {
   it('기본 정렬은 마지막 시도 최신순, total 은 시도한 문제 수', async () => {
@@ -173,9 +256,21 @@ describe('MyRecordsService.listProblems', () => {
   it('대표 기록은 통과 중 최신(뒤에 실패가 있어도), 통과가 없으면 최신', async () => {
     const res = await setup().service.listProblems('u1', query());
     const byId = Object.fromEntries(res.items.map((i) => [i.id, i]));
-    expect(byId.p1.record.lastAttempt.id).toBe('a1');
-    expect(byId.p3.record.lastAttempt.id).toBe('a4');
-    expect(byId.p1.record.lastAttempt.code).toBe('code-a1');
+    expect(byId.p1.record.lastAttempt?.id).toBe('a1');
+    expect(byId.p3.record.lastAttempt?.id).toBe('a4');
+    expect(byId.p1.record.lastAttempt?.code).toBe('code-a1');
+  });
+
+  it('대표 기록에 AI 분석을 담는다 (없으면 null)', async () => {
+    const { service, prisma } = setup();
+    const res = await service.listProblems('u1', query());
+    const byId = Object.fromEntries(res.items.map((i) => [i.id, i]));
+    expect(byId.p1.record.lastAttempt?.aiAnalysis?.summary).toBe('요약');
+    expect(byId.p3.record.lastAttempt?.aiAnalysis).toBeNull();
+    const fullQuery = prisma.attempt.findMany.mock.calls.find(
+      ([arg]) => !arg.select,
+    )!;
+    expect(fullQuery[0]).toMatchObject({ include: { aiAnalysis: true } });
   });
 
   it('my 와 record 집계', async () => {
@@ -189,7 +284,7 @@ describe('MyRecordsService.listProblems', () => {
     expect(p1.my.lastAttemptedAt?.utc).toBe(
       d('2026-12-03T00:00:00Z').getTime(),
     );
-    expect(p1.record.firstAttemptedAt.utc).toBe(
+    expect(p1.record.firstAttemptedAt?.utc).toBe(
       d('2026-12-01T00:00:00Z').getTime(),
     );
     expect(p1.record.firstSolvedAt?.utc).toBe(
@@ -226,7 +321,7 @@ describe('MyRecordsService.listProblems', () => {
 
 describe('MyRecordsService.stats', () => {
   function statsSetup(solvedGroups: ReturnType<typeof group>[]) {
-    const { prisma, service } = setup();
+    const { prisma, service, tagLevels } = setup();
     prisma.attempt.groupBy = vi.fn().mockResolvedValue(solvedGroups);
     prisma.problem.count = vi
       .fn()
@@ -243,7 +338,7 @@ describe('MyRecordsService.stats', () => {
         tags: [{ tag: { slug: 'dp' } }],
       },
     ]);
-    return { prisma, service };
+    return { prisma, service, tagLevels };
   }
 
   it('now 의 KST 날짜가 today, prisma 결과를 계산 입력으로 바꾼다', async () => {
@@ -283,6 +378,35 @@ describe('MyRecordsService.stats', () => {
     });
     expect(prisma.problem.count.mock.calls[0][0]).toEqual({
       where: { attempts: { some: { userId: 'u1' } } },
+    });
+  });
+
+  it('inProgress 는 통과 없이 진행 중 풀이가 있는 문제 수', async () => {
+    const { service, prisma } = statsSetup([]);
+    prisma.attemptDraft.count.mockResolvedValueOnce(2);
+    const res = await service.stats(
+      'u1',
+      new MyStatsQuery(),
+      d('2026-12-07T00:00:00Z'),
+    );
+    expect(res.inProgress).toBe(2);
+    expect(prisma.attemptDraft.count).toHaveBeenCalledWith({
+      where: {
+        userId: 'u1',
+        problem: { attempts: { none: { userId: 'u1', result: 'solved' } } },
+      },
+    });
+  });
+
+  it('전체 숙련도를 level 로 담는다 (같은 기준 시각)', async () => {
+    const { service, tagLevels } = statsSetup([]);
+    const now = d('2026-12-07T00:00:00Z');
+    const res = await service.stats('u1', new MyStatsQuery(), now);
+    expect(tagLevels.overall).toHaveBeenCalledWith('u1', now);
+    expect(res.level).toEqual({
+      value: 43.5,
+      onboarding: 30,
+      onboardingWeight: 0.4,
     });
   });
 
