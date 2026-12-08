@@ -137,6 +137,38 @@ describe('ProblemsService.list 필터', () => {
     return { conditionsOf };
   }
 
+  it('status 는 진행 중 풀이를 반영한다 (solved > in_progress > failed > unsolved)', async () => {
+    const statusWhere = async (status: ProblemListQuery['status']) => {
+      const prisma = {
+        problem: {
+          count: vi.fn().mockResolvedValue(0),
+          findMany: vi.fn().mockResolvedValue([]),
+        },
+        $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+      };
+      const service = new ProblemsService(
+        prisma as unknown as PrismaService,
+        asTagLevels(fakeTagLevels()),
+      );
+      await service.list(
+        Object.assign(new ProblemListQuery(), { status }),
+        'u1',
+      );
+      return prisma.problem.count.mock.calls[0][0].where.AND.at(-1);
+    };
+    expect(await statusWhere('in_progress')).toEqual({
+      attempts: { none: { userId: 'u1', result: 'solved' } },
+      attemptDrafts: { some: { userId: 'u1' } },
+    });
+    expect(await statusWhere('failed')).toMatchObject({
+      attemptDrafts: { none: { userId: 'u1' } },
+    });
+    expect(await statusWhere('unsolved')).toEqual({
+      attempts: { none: { userId: 'u1' } },
+      attemptDrafts: { none: { userId: 'u1' } },
+    });
+  });
+
   it('tags 는 기본(all)이면 태그마다 조건을 건다', async () => {
     const { conditionsOf } = setupList();
 
@@ -392,7 +424,7 @@ describe('ProblemsService.createAttempt 숙련도', () => {
       'u1',
       body({ result: 'failed' }),
     );
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tagLevels.lock).not.toHaveBeenCalled();
     expect(tagLevels.onSolved).not.toHaveBeenCalled();
     expect(prisma.attempt.create).toHaveBeenCalledOnce();
   });

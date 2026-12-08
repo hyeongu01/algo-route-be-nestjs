@@ -44,7 +44,7 @@ const mean = (values: number[]): number =>
 export function computeMyStats(
   input: MyStatsInput,
   opts: { today: string; heatmapWeeks: number },
-): Omit<MyStatsResponse, 'level'> {
+): Omit<MyStatsResponse, 'level' | 'inProgress'> {
   const { today, heatmapWeeks } = opts;
   const { solved } = input;
 

@@ -2,7 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional } from 'class-validator';
 import { PageQuery } from '@/common/pagination/page.query.js';
 
-export const MY_RECORD_STATUSES = ['solved', 'failed'] as const;
+export const MY_RECORD_STATUSES = ['solved', 'in_progress', 'failed'] as const;
 export type MyRecordStatus = (typeof MY_RECORD_STATUSES)[number];
 
 export const MY_PROBLEM_SORTS = ['lastAttemptedAt', 'firstSolvedAt'] as const;
@@ -13,7 +13,7 @@ export class MyProblemsQuery extends PageQuery {
   @ApiPropertyOptional({
     enum: MY_RECORD_STATUSES,
     description:
-      'solved: 통과한 문제, failed: 시도했지만 통과 못 한 문제. 생략하면 둘 다',
+      'solved: 통과한 문제, in_progress: 통과 없이 진행 중인 풀이가 있는 문제, failed: 실패 기록만 있는 문제. 생략하면 모두',
   })
   @IsOptional()
   @IsIn(MY_RECORD_STATUSES)

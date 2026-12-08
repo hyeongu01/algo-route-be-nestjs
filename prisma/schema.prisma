@@ -60,6 +60,7 @@ model User {
   boardQuestions   BoardQuestion[]
   boardAnswers     BoardAnswer[]
   tagLevels        UserTagLevel[]
+  attemptDrafts    AttemptDraft[]
 
   @@map("user")
 }
@@ -107,6 +108,7 @@ model Problem {
 
   tags             ProblemTag[]
   attempts         Attempt[]
+  attemptDrafts    AttemptDraft[]
   temperatureVotes TemperatureVote[]
   boardQuestions   BoardQuestion[]
 
@@ -182,6 +184,31 @@ model Attempt {
   @@index([userId, problemId, createdAt])
   @@index([problemId])
   @@map("attempt")
+}
+
+/// 진행 중인 풀이 (사용자 × 문제당 하나). "문제 풀기"를 누르면 만들고 풀이 중 내용을 계속 저장한다.
+/// 끝내면 완료 기록(Attempt)을 만들고 이 행은 지운다. "처음부터"면 그냥 지운다.
+/// 완료 기록만 Attempt 에 두려고 따로 둔다 (통계·랭킹·숙련도·투표 자격은 Attempt 만 본다)
+model AttemptDraft {
+  id        String    @id @default(ulid()) @db.Char(26)
+  userId    String    @map("user_id") @db.Char(26)
+  problemId String    @map("problem_id") @db.Char(26)
+  /// 아직 고르지 않았으면 null
+  language  Language?
+  code      String    @default("")
+  memo      String    @default("")
+  /// 지금까지 걸린 시간 (초)
+  seconds   Int       @default(0)
+  /// 시작한 시각
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, problemId])
+  @@index([problemId])
+  @@map("attempt_draft")
 }
 
 /// 풀이 기록의 AI 분석 결과. 기록당 하나만 만들고, 같은 기록을 다시 분석하면 한도를 쓰지 않고 이걸 돌려준다

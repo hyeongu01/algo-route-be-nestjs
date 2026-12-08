@@ -102,8 +102,17 @@ export class MyStatsResponse {
   })
   solved: number;
 
-  @ApiProperty({ ...INT, description: '시도한 문제 수 (통과·실패 모두)' })
+  @ApiProperty({
+    ...INT,
+    description: '시도한 문제 수 (완료 기록이 있는 문제, 통과·실패 모두)',
+  })
   attempted: number;
+
+  @ApiProperty({
+    ...INT,
+    description: '시도중인 문제 수 (통과 없이 진행 중인 풀이가 있는 문제)',
+  })
+  inProgress: number;
 
   @ApiProperty({ ...INT, description: '서비스 전체 문제 수' })
   totalProblems: number;
