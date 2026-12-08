@@ -64,6 +64,7 @@ describe('ProblemsService.createAttempt', () => {
       seconds: 300,
       blocker: null,
       createdAt: expect.objectContaining({ utc: createdAt.getTime() }),
+      aiAnalysis: null,
     });
   });
 
@@ -272,5 +273,49 @@ describe('ProblemsService.list 내 투표', () => {
         }),
       }),
     );
+  });
+});
+
+describe('ProblemsService.detail 내 기록', () => {
+  it('로그인했으면 내 기록을 AI 분석과 함께 조회한다', async () => {
+    const { service, prisma } = setup();
+    prisma.problem.findUnique.mockResolvedValueOnce({
+      id: 'p1',
+      platform: 'leetcode',
+      externalId: 'two-sum',
+      title: 'Two Sum',
+      url: 'https://leetcode.com/problems/two-sum',
+      temperature: 10,
+      summary: null,
+      constraints: null,
+      tags: [],
+      temperatureVotes: [],
+      attempts: [
+        {
+          id: 'a1',
+          result: 'solved',
+          language: 'python',
+          code: 'pass',
+          memo: '',
+          seconds: null,
+          blocker: null,
+          createdAt,
+          aiAnalysis: {
+            attemptId: 'a1',
+            summary: '요약',
+            timeComplexity: 'O(n)',
+            suggestions: [],
+            createdAt,
+          },
+        },
+      ],
+    });
+    const detail = await service.detail('leetcode', 'two-sum', 'u1');
+    expect(prisma.problem.findUnique.mock.calls[0][0]).toMatchObject({
+      include: {
+        attempts: { where: { userId: 'u1' }, include: { aiAnalysis: true } },
+      },
+    });
+    expect(detail.my?.attempts[0].aiAnalysis?.summary).toBe('요약');
   });
 });

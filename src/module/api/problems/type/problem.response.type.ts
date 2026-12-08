@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, OmitType } from '@nestjs/swagger';
 import { DateResponse } from '@/common/type/date.response.type.js';
 import {
   AttemptResult,
@@ -9,6 +9,7 @@ import {
 import { MY_STATUSES, type MyStatus } from '../dto/problem-list.query.js';
 import { TEMPERATURE_MAX, TEMPERATURE_MIN } from '@/lib/problem/temperature.js';
 import { TagResponse } from '@/module/api/tags/type/tag.response.type.js';
+import { AnalysisResponse } from '@/module/api/ai-features/type/analysis.response.type.js';
 
 /** 로그인 사용자의 이 문제 풀이 상태 */
 export class MyProblemStatusResponse {
@@ -76,6 +77,11 @@ export class ProblemListItemResponse {
   my: MyProblemStatusResponse | null;
 }
 
+/** 문제 공개 필드 (내 풀이 상태 없음). AI 추천 등 다른 응답에 문제를 담을 때 쓴다 */
+export class ProblemSummaryResponse extends OmitType(ProblemListItemResponse, [
+  'my',
+] as const) {}
+
 export class AttemptResponse {
   @ApiProperty()
   id: string;
@@ -112,6 +118,13 @@ export class AttemptResponse {
 
   @ApiProperty({ type: DateResponse })
   createdAt: DateResponse;
+
+  @ApiProperty({
+    type: AnalysisResponse,
+    nullable: true,
+    description: 'AI 분석 결과. 분석하지 않았으면 null',
+  })
+  aiAnalysis: AnalysisResponse | null;
 }
 
 export class MyProblemRecordResponse extends MyProblemStatusResponse {

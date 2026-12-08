@@ -11,7 +11,12 @@ import type {
 } from '@/lib/prisma/generated/enums.js';
 import type { ProblemListQuery } from './dto/problem-list.query.js';
 import type { CreateAttemptBody } from './dto/create-attempt.body.js';
-import { toAttempt, toDetail, toListItem } from './problem.mapper.js';
+import {
+  toAttempt,
+  toDetail,
+  toListItem,
+  type AttemptWithAnalysis,
+} from './problem.mapper.js';
 import type {
   AttemptResponse,
   ProblemDetailResponse,
@@ -90,17 +95,25 @@ export class ProblemsService {
       where: { platform_externalId: { platform, externalId } },
       include: {
         tags: TAGS,
-        ...(userId && {
-          attempts: { where: { userId }, orderBy: { createdAt: 'desc' } },
-          temperatureVotes: { where: { userId }, select: { vote: true } },
-        }),
+        ...(userId
+          ? {
+              attempts: {
+                where: { userId },
+                orderBy: { createdAt: 'desc' },
+                include: { aiAnalysis: true },
+              },
+              temperatureVotes: { where: { userId }, select: { vote: true } },
+            }
+          : {}),
       },
     });
     if (!problem) throw new NotFoundException('문제를 찾을 수 없습니다');
 
+    // 조건부 include 라 Prisma 가 attempts 의 aiAnalysis 를 추론하지 못한다 (위 include 에 있다)
+    const attempts = problem.attempts as AttemptWithAnalysis[] | undefined;
     return toDetail(
       problem,
-      userId ? (problem.attempts ?? []) : null,
+      userId ? (attempts ?? []) : null,
       problem.temperatureVotes?.[0]?.vote ?? null,
     );
   }
@@ -126,7 +139,8 @@ export class ProblemsService {
         blocker: body.blocker ?? null,
       },
     });
-    return toAttempt(attempt);
+    // 방금 만든 기록이라 분석은 아직 없다
+    return toAttempt({ ...attempt, aiAnalysis: null });
   }
 
   /**

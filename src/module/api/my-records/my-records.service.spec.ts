@@ -46,6 +46,17 @@ const full = (row: ReturnType<typeof attemptRow>) => ({
   memo: '',
   seconds: null,
   blocker: null,
+  // a1 만 분석해 둔 기록
+  aiAnalysis:
+    row.id === 'a1'
+      ? {
+          attemptId: 'a1',
+          summary: '요약',
+          timeComplexity: 'O(n)',
+          suggestions: [],
+          createdAt: new Date('2026-12-05T00:00:00Z'),
+        }
+      : null,
 });
 
 /**
@@ -176,6 +187,18 @@ describe('MyRecordsService.listProblems', () => {
     expect(byId.p1.record.lastAttempt.id).toBe('a1');
     expect(byId.p3.record.lastAttempt.id).toBe('a4');
     expect(byId.p1.record.lastAttempt.code).toBe('code-a1');
+  });
+
+  it('대표 기록에 AI 분석을 담는다 (없으면 null)', async () => {
+    const { service, prisma } = setup();
+    const res = await service.listProblems('u1', query());
+    const byId = Object.fromEntries(res.items.map((i) => [i.id, i]));
+    expect(byId.p1.record.lastAttempt.aiAnalysis?.summary).toBe('요약');
+    expect(byId.p3.record.lastAttempt.aiAnalysis).toBeNull();
+    const fullQuery = prisma.attempt.findMany.mock.calls.find(
+      ([arg]) => !arg.select,
+    )!;
+    expect(fullQuery[0]).toMatchObject({ include: { aiAnalysis: true } });
   });
 
   it('my 와 record 집계', async () => {

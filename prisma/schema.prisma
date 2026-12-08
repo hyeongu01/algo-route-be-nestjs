@@ -150,7 +150,7 @@ enum Language {
   javascript
 }
 
-/// 풀이 기록 1건. 사용자가 외부 사이트에서 푼 뒤 남긴다. AI 평가는 나중에 별도 모델로 붙인다.
+/// 풀이 기록 1건. 사용자가 외부 사이트에서 푼 뒤 남긴다. AI 분석 결과는 AttemptAnalysis 에 둔다.
 model Attempt {
   id        String        @id @default(ulid()) @db.Char(26)
   userId    String        @map("user_id") @db.Char(26)
@@ -169,10 +169,25 @@ model Attempt {
   /// 풀이 기록이 있는 문제는 지울 수 없다 (사용자 기록이 함께 사라지지 않게)
   problem Problem @relation(fields: [problemId], references: [id], onDelete: Restrict)
 
+  aiAnalysis AttemptAnalysis?
+
   /// 내 기록을 문제별로 찾는다 (목록의 풀이 상태, 상세의 기록)
   @@index([userId, problemId, createdAt])
   @@index([problemId])
   @@map("attempt")
+}
+
+/// 풀이 기록의 AI 분석 결과. 기록당 하나만 만들고, 같은 기록을 다시 분석하면 한도를 쓰지 않고 이걸 돌려준다
+model AttemptAnalysis {
+  attemptId      String   @id @map("attempt_id") @db.Char(26)
+  summary        String
+  timeComplexity String   @map("time_complexity")
+  suggestions    String[]
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@map("attempt_analysis")
 }
 
 /// 체감 온도 투표. 푼 기록(통과·실패 모두)이 있는 사용자만 문제마다 하나 남기고, 다시 보내면 덮어쓴다

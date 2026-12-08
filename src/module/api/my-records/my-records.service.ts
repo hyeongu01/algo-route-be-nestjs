@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { Paginated } from '@/common/pagination/paginated.js';
 import { kstDay } from '@/common/utils/kst-date.js';
 import { PrismaService } from '@/lib/prisma/prisma.service.js';
-import type { Attempt } from '@/lib/prisma/generated/client.js';
 import type { MyProblemsQuery } from './dto/my-problems.query.js';
 import type { MyStatsQuery } from './dto/my-stats.query.js';
+import type { AttemptWithAnalysis } from '@/module/api/problems/problem.mapper.js';
 import { computeMyStats } from './my-stats.calc.js';
 import { MyProblemItemResponse } from './type/my-problem.response.type.js';
 import type { MyStatsResponse } from './type/my-stats.response.type.js';
@@ -92,8 +92,11 @@ export class MyRecordsService {
     });
     const full = await this.prisma.attempt.findMany({
       where: { id: { in: representativeIds } },
+      include: { aiAnalysis: true },
     });
-    const fullById = new Map<string, Attempt>(full.map((a) => [a.id, a]));
+    const fullById = new Map<string, AttemptWithAnalysis>(
+      full.map((a) => [a.id, a]),
+    );
     const problemById = new Map(problems.map((p) => [p.id, p]));
 
     // 응답 순서는 메모리에서 정한 페이지 순서

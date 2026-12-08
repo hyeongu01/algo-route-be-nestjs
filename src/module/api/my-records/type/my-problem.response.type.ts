@@ -6,6 +6,7 @@ import {
   toAttempt,
   toListItem,
   toMyStatus,
+  type AttemptWithAnalysis,
   type ProblemWithTags,
 } from '@/module/api/problems/problem.mapper.js';
 import {
@@ -61,7 +62,7 @@ export class MyProblemItemResponse extends ProblemListItemResponse {
     attempts: Pick<Attempt, 'result' | 'createdAt'>[],
     vote: TemperatureVoteValue | null,
     agg: MyProblemAggregate,
-    lastAttempt: Attempt,
+    lastAttempt: AttemptWithAnalysis,
   ): MyProblemItemResponse {
     return Object.assign(toListItem(problem, attempts, vote), {
       my: toMyStatus(attempts, vote),

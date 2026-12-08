@@ -1,5 +1,11 @@
 import { DateResponse } from '@/common/type/date.response.type.js';
-import type { Attempt, Problem, Tag } from '@/lib/prisma/generated/client.js';
+import type {
+  Attempt,
+  AttemptAnalysis,
+  Problem,
+  Tag,
+} from '@/lib/prisma/generated/client.js';
+import { AnalysisResponse } from '@/module/api/ai-features/type/analysis.response.type.js';
 import type { TemperatureVoteValue } from '@/lib/prisma/generated/enums.js';
 import type { MyStatus } from './dto/problem-list.query.js';
 import type {
@@ -8,10 +14,15 @@ import type {
   MyProblemStatusResponse,
   ProblemDetailResponse,
   ProblemListItemResponse,
+  ProblemSummaryResponse,
 } from './type/problem.response.type.js';
 
 export type ProblemWithTags = Problem & { tags: { tag: Tag }[] };
 type AttemptSummary = Pick<Attempt, 'result' | 'createdAt'>;
+/** 응답에 쓰는 풀이 기록. aiAnalysis 를 include 해야 한다 (빠뜨리면 타입 에러) */
+export type AttemptWithAnalysis = Attempt & {
+  aiAnalysis: AttemptAnalysis | null;
+};
 
 /**
  * 풀이 기록으로 상태를 정한다. 통과가 한 번이라도 있으면 solved.
@@ -35,10 +46,10 @@ export function toMyStatus(
   };
 }
 
-/** 목록·상세 공통 필드 (my 제외) */
-type ProblemFields = Omit<ProblemListItemResponse, 'my'>;
-
-function toProblemFields(problem: ProblemWithTags): ProblemFields {
+/** 목록·상세 공통 필드 (my 제외). AI 추천 응답에도 쓴다 */
+export function toProblemSummary(
+  problem: ProblemWithTags,
+): ProblemSummaryResponse {
   return {
     id: problem.id,
     platform: problem.platform,
@@ -57,7 +68,7 @@ export function toListItem(
   vote: TemperatureVoteValue | null = null,
 ): ProblemListItemResponse {
   return {
-    ...toProblemFields(problem),
+    ...toProblemSummary(problem),
     my: attempts ? toMyStatus(attempts, vote) : null,
   };
 }
@@ -65,7 +76,7 @@ export function toListItem(
 /** attempts: 로그인 사용자의 이 문제 기록 전체(최신순). 비로그인이면 null. vote: 내 투표 */
 export function toDetail(
   problem: ProblemWithTags,
-  attempts: Attempt[] | null,
+  attempts: AttemptWithAnalysis[] | null,
   vote: TemperatureVoteValue | null = null,
 ): ProblemDetailResponse {
   const my: MyProblemRecordResponse | null = attempts
@@ -74,14 +85,14 @@ export function toDetail(
       })
     : null;
   return {
-    ...toProblemFields(problem),
+    ...toProblemSummary(problem),
     summary: problem.summary,
     constraints: problem.constraints,
     my,
   };
 }
 
-export function toAttempt(attempt: Attempt): AttemptResponse {
+export function toAttempt(attempt: AttemptWithAnalysis): AttemptResponse {
   return {
     id: attempt.id,
     result: attempt.result,
@@ -91,5 +102,8 @@ export function toAttempt(attempt: Attempt): AttemptResponse {
     seconds: attempt.seconds,
     blocker: attempt.blocker,
     createdAt: DateResponse.from(attempt.createdAt),
+    aiAnalysis: attempt.aiAnalysis
+      ? AnalysisResponse.from(attempt.aiAnalysis)
+      : null,
   };
 }

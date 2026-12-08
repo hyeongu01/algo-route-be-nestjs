@@ -1,6 +1,7 @@
-import type { Attempt } from '@/lib/prisma/generated/client.js';
 import {
+  type AttemptWithAnalysis,
   type ProblemWithTags,
+  toAttempt,
   toDetail,
   toListItem,
   toMyStatus,
@@ -22,7 +23,7 @@ const leetcode: ProblemWithTags = {
   tags: [{ tag: { id: 't1', slug: 'array', name: '배열' } }],
 };
 
-const attempt = (over: Partial<Attempt>): Attempt => ({
+const attempt = (over: Partial<AttemptWithAnalysis>): AttemptWithAnalysis => ({
   id: 'a1',
   userId: 'u1',
   problemId: 'p1',
@@ -33,6 +34,7 @@ const attempt = (over: Partial<Attempt>): Attempt => ({
   seconds: null,
   blocker: null,
   createdAt: at('2026-12-05T00:00:00Z'),
+  aiAnalysis: null,
   ...over,
 });
 
@@ -108,5 +110,33 @@ describe('toDetail', () => {
     expect(toDetail(leetcode, [attempt({})], 'easier').my?.myVote).toBe(
       'easier',
     );
+  });
+});
+
+describe('toAttempt', () => {
+  it('분석하지 않았으면 aiAnalysis 는 null', () => {
+    expect(toAttempt(attempt({})).aiAnalysis).toBeNull();
+  });
+
+  it('저장된 분석을 aiAnalysis 로 담는다', () => {
+    const result = toAttempt(
+      attempt({
+        aiAnalysis: {
+          attemptId: 'a1',
+          summary: '요약',
+          timeComplexity: 'O(n)',
+          suggestions: ['제안'],
+          createdAt: at('2026-12-06T00:00:00Z'),
+        },
+      }),
+    );
+    expect(result.aiAnalysis).toEqual({
+      summary: '요약',
+      timeComplexity: 'O(n)',
+      suggestions: ['제안'],
+      createdAt: expect.objectContaining({
+        utc: Date.parse('2026-12-06T00:00:00Z'),
+      }),
+    });
   });
 });

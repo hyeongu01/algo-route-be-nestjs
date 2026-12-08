@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { DateResponse } from '@/common/type/date.response.type.js';
+import { ProblemSummaryResponse } from '@/module/api/problems/type/problem.response.type.js';
 
 /** 기능 하나의 오늘 사용량 */
 export class AiQuotaItemResponse {
@@ -39,8 +40,12 @@ export class AiQuotaResponse {
 
 /** 추천된 문제 한 건 */
 export class RecommendedProblemResponse {
-  @ApiProperty({ description: '문제 제목', example: '두 수의 합' })
-  title: string;
+  @ApiProperty({
+    type: ProblemSummaryResponse,
+    description:
+      '추천 문제. 카탈로그에 있는 문제만 나간다. 상세 경로는 /problems/{platform}/{externalId}',
+  })
+  problem: ProblemSummaryResponse;
 
   @ApiProperty({
     description: '추천 이유',
@@ -51,21 +56,12 @@ export class RecommendedProblemResponse {
 
 /** 문제 추천 결과 */
 export class RecommendationResponse {
-  @ApiProperty({ type: [RecommendedProblemResponse] })
+  @ApiProperty({
+    type: [RecommendedProblemResponse],
+    description:
+      '추천 순서대로. 추천할 문제가 없으면 빈 배열 (이때는 한도를 쓰지 않는다)',
+  })
   recommendations: RecommendedProblemResponse[];
 }
 
-/** 풀이 분석 결과 */
-export class AnalysisResponse {
-  @ApiProperty({
-    description: '한 줄 요약',
-    example: '정확하고 읽기 쉬운 풀이',
-  })
-  summary: string;
-
-  @ApiProperty({ description: '시간복잡도', example: 'O(n log n)' })
-  timeComplexity: string;
-
-  @ApiProperty({ type: [String], description: '개선 제안' })
-  suggestions: string[];
-}
+export { AnalysisResponse } from './analysis.response.type.js';
