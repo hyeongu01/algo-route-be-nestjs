@@ -2,6 +2,7 @@ import { ApiProperty, ApiSchema } from '@nestjs/swagger';
 import { DateResponse } from '@/common/type/date.response.type.js';
 import { TEMPERATURE_MAX, TEMPERATURE_MIN } from '@/lib/problem/temperature.js';
 import { TagResponse } from '@/module/api/tags/type/tag.response.type.js';
+import { OverallLevelResponse } from '@/module/api/tag-levels/type/tag-level.response.type.js';
 
 const INT = { type: 'integer' } as const;
 
@@ -106,6 +107,13 @@ export class MyStatsResponse {
 
   @ApiProperty({ ...INT, description: '서비스 전체 문제 수' })
   totalProblems: number;
+
+  @ApiProperty({
+    type: OverallLevelResponse,
+    description:
+      '전체 숙련도. 태그별 숙련도(/users/me/tag-levels)와 같은 식을 모든 통과 기록에 쓴 값',
+  })
+  level: OverallLevelResponse;
 
   @ApiProperty({ type: TemperatureBandCountsResponse })
   byBand: TemperatureBandCountsResponse;

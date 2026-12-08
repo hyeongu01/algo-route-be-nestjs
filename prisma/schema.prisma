@@ -121,8 +121,7 @@ model Tag {
   /// 예: 슬라이딩 윈도우
   name String
 
-  problems   ProblemTag[]
-  userLevels UserTagLevel[]
+  problems ProblemTag[]
 
   @@map("tag")
 }
@@ -220,7 +219,9 @@ model TemperatureVote {
 }
 
 /// 사용자의 태그별 숙련도 상태 (src/lib/problem/tag-level.ts). 통과 기록을 남길 때 이어서 갱신하고,
-/// 조회할 때는 day 부터 지난 날만큼 감쇠해 레벨을 계산한다. 계산 값을 바꾸면 전체 기록으로 다시 만든다
+/// 조회할 때는 day 부터 지난 날만큼 감쇠해 레벨을 계산한다. 계산 값을 바꾸면 전체 기록으로 다시 만든다.
+/// 전체 숙련도는 tag_id = ALL_TAG_ID(0 26개) 행이다. 그래서 tag 외래 키가 없고, 태그를 지울 때 CMS 가 함께 지운다.
+/// 통과 기록이 반영된 사용자는 ALL 행이 반드시 있다 (없으면 전체 기록으로 다시 만든다)
 model UserTagLevel {
   userId       String   @map("user_id") @db.Char(26)
   tagId        String   @map("tag_id") @db.Char(26)
@@ -236,7 +237,6 @@ model UserTagLevel {
   lastSolvedAt DateTime @map("last_solved_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
 
   @@id([userId, tagId])
   @@index([tagId])

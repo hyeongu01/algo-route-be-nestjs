@@ -34,3 +34,44 @@ export class TagLevelResponse extends TagResponse {
     };
   }
 }
+
+/** 전체 숙련도 (모든 통과 기록, 태그 숙련도와 같은 식) */
+export class OverallLevelResponse {
+  @ApiProperty({
+    description:
+      '전체 숙련도. 온도와 같은 눈금(0~100), 소수 첫째 자리까지. 통과 기록이 없으면 온보딩 레벨',
+    minimum: TEMPERATURE_MIN,
+    maximum: TEMPERATURE_MAX,
+    example: 43.5,
+  })
+  value: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      '온보딩(시작) 온도. 온보딩을 하지 않았으면 null (계산에는 기본값 30 을 쓴다)',
+  })
+  onboarding: number | null;
+
+  @ApiProperty({
+    description:
+      '시작 온도 비중 α (0~1, 소수 셋째 자리까지) = 2 / (2 + 센 문제 수). 문제당 최근 통과 하나만 센다. 화면의 "영향력 n%"',
+    minimum: 0,
+    maximum: 1,
+    example: 0.4,
+  })
+  onboardingWeight: number;
+
+  static from(
+    value: number,
+    onboarding: number | null,
+    onboardingWeight: number,
+  ): OverallLevelResponse {
+    return {
+      value: Math.round(value * 10) / 10,
+      onboarding,
+      onboardingWeight: Math.round(onboardingWeight * 1000) / 1000,
+    };
+  }
+}

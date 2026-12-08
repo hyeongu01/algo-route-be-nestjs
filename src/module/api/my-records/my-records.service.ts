@@ -5,6 +5,7 @@ import { PrismaService } from '@/lib/prisma/prisma.service.js';
 import type { MyProblemsQuery } from './dto/my-problems.query.js';
 import type { MyStatsQuery } from './dto/my-stats.query.js';
 import type { AttemptWithAnalysis } from '@/module/api/problems/problem.mapper.js';
+import { TagLevelsService } from '@/module/api/tag-levels/tag-levels.service.js';
 import { computeMyStats } from './my-stats.calc.js';
 import { MyProblemItemResponse } from './type/my-problem.response.type.js';
 import type { MyStatsResponse } from './type/my-stats.response.type.js';
@@ -34,7 +35,10 @@ const byDateDesc = (a: Date | null, b: Date | null): number =>
  */
 @Injectable()
 export class MyRecordsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tagLevels: TagLevelsService,
+  ) {}
 
   async listProblems(
     userId: string,
@@ -173,7 +177,7 @@ export class MyRecordsService {
       ];
     });
 
-    return computeMyStats(
+    const stats = computeMyStats(
       {
         solved,
         attempted,
@@ -186,6 +190,8 @@ export class MyRecordsService {
       },
       { today: kstDay(now), heatmapWeeks: query.heatmapWeeks },
     );
+    // 전체 숙련도: 태그별 숙련도와 같은 저장 상태(ALL)에서 계산
+    return { ...stats, level: await this.tagLevels.overall(userId, now) };
   }
 
   /** 문제별 { 시도 수, 첫·마지막 시도, 첫·마지막 통과 } */

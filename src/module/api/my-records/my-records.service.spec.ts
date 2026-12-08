@@ -1,4 +1,5 @@
 import type { PrismaService } from '@/lib/prisma/prisma.service.js';
+import type { TagLevelsService } from '@/module/api/tag-levels/tag-levels.service.js';
 import { MyRecordsService } from './my-records.service.js';
 import { MyProblemsQuery } from './dto/my-problems.query.js';
 import { MyStatsQuery } from './dto/my-stats.query.js';
@@ -131,8 +132,18 @@ function setup() {
     problem: { findMany: problemFindMany, count: vi.fn() },
     tag: { findMany: vi.fn() },
   };
-  const service = new MyRecordsService(prisma as unknown as PrismaService);
-  return { service, prisma };
+  const tagLevels = {
+    overall: vi.fn().mockResolvedValue({
+      value: 43.5,
+      onboarding: 30,
+      onboardingWeight: 0.4,
+    }),
+  };
+  const service = new MyRecordsService(
+    prisma as unknown as PrismaService,
+    tagLevels as unknown as TagLevelsService,
+  );
+  return { service, prisma, tagLevels };
 }
 
 const query = (over: Partial<MyProblemsQuery> = {}): MyProblemsQuery =>
@@ -249,7 +260,7 @@ describe('MyRecordsService.listProblems', () => {
 
 describe('MyRecordsService.stats', () => {
   function statsSetup(solvedGroups: ReturnType<typeof group>[]) {
-    const { prisma, service } = setup();
+    const { prisma, service, tagLevels } = setup();
     prisma.attempt.groupBy = vi.fn().mockResolvedValue(solvedGroups);
     prisma.problem.count = vi
       .fn()
@@ -266,7 +277,7 @@ describe('MyRecordsService.stats', () => {
         tags: [{ tag: { slug: 'dp' } }],
       },
     ]);
-    return { prisma, service };
+    return { prisma, service, tagLevels };
   }
 
   it('now 의 KST 날짜가 today, prisma 결과를 계산 입력으로 바꾼다', async () => {
@@ -306,6 +317,18 @@ describe('MyRecordsService.stats', () => {
     });
     expect(prisma.problem.count.mock.calls[0][0]).toEqual({
       where: { attempts: { some: { userId: 'u1' } } },
+    });
+  });
+
+  it('전체 숙련도를 level 로 담는다 (같은 기준 시각)', async () => {
+    const { service, tagLevels } = statsSetup([]);
+    const now = d('2026-12-07T00:00:00Z');
+    const res = await service.stats('u1', new MyStatsQuery(), now);
+    expect(tagLevels.overall).toHaveBeenCalledWith('u1', now);
+    expect(res.level).toEqual({
+      value: 43.5,
+      onboarding: 30,
+      onboardingWeight: 0.4,
     });
   });
 

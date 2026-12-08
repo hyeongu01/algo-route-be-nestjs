@@ -33,7 +33,7 @@ const mean = (values: number[]): number =>
 export function computeMyStats(
   input: MyStatsInput,
   opts: { today: string; heatmapWeeks: number },
-): MyStatsResponse {
+): Omit<MyStatsResponse, 'level'> {
   const { today, heatmapWeeks } = opts;
   const { solved } = input;
 

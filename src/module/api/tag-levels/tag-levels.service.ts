@@ -2,13 +2,19 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@/lib/prisma/prisma.service.js';
 import type { Prisma, UserTagLevel } from '@/lib/prisma/generated/client.js';
 import {
+  ALL_TAG_ID,
   applySolve,
   levelFrom,
+  onboardingShare,
   rebuild,
+  withAll,
   type SolvedSnapshot,
   type TagLevelState,
 } from '@/lib/problem/tag-level.js';
-import { TagLevelResponse } from './type/tag-level.response.type.js';
+import {
+  OverallLevelResponse,
+  TagLevelResponse,
+} from './type/tag-level.response.type.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -42,7 +48,8 @@ function toRow(userId: string, tagId: string, state: TagLevelState) {
  * 태그별 숙련도. 계산은 src/lib/problem/tag-level.ts.
  * - 통과 기록을 남길 때 onSolved 로 이어서 갱신한다 (기록을 만드는 트랜잭션 안에서)
  * - 조회할 때는 저장 상태를 오늘까지 감쇠해 계산한다
- * - 상태가 하나도 없는 사용자(이 기능 전에 푼 기록만 있는 사용자)는 전체 통과 기록으로 만든다
+ * - 전체 숙련도는 tagId = ALL_TAG_ID 행이다. 모든 통과 기록이 ALL 에도 들어간다
+ * - ALL 행이 없는 사용자(이 기능 전에 푼 기록만 있는 사용자)는 전체 통과 기록으로 만든다
  * 같은 사용자의 갱신은 advisory lock 으로 줄 세운다.
  */
 @Injectable()
@@ -64,22 +71,20 @@ export class TagLevelsService {
     solve: SolvedSnapshot,
     previous: SolvedSnapshot | null,
   ): Promise<void> {
-    const hasAny = await tx.userTagLevel.findFirst({
-      where: { userId },
-      select: { tagId: true },
-    });
-    // 이 기능 전의 기록이 있을 수 있으니 처음에는 전체 기록으로 만든다 (방금 만든 기록 포함)
-    if (!hasAny) {
+    // ALL 행이 없으면 이 기능 전의 기록이 있을 수 있으니 전체 기록으로 만든다 (방금 만든 기록 포함)
+    if (!(await this.isInitialized(tx, userId))) {
       await this.rebuildInTx(tx, userId);
       return;
     }
 
-    const tagIds = [...new Set([...solve.tagIds, ...(previous?.tagIds ?? [])])];
+    const current = withAll(solve);
+    const before = previous ? withAll(previous) : null;
+    const tagIds = [...new Set([...current.tagIds, ...(before?.tagIds ?? [])])];
     const rows = await tx.userTagLevel.findMany({
       where: { userId, tagId: { in: tagIds } },
     });
     const states = new Map(rows.map((r) => [r.tagId, toState(r)]));
-    const updated = applySolve(states, solve, previous);
+    const updated = applySolve(states, current, before);
 
     // 지워진 태그는 저장하지 않는다
     const existing = await this.existingTagIds(tx, [...updated.keys()]);
@@ -123,10 +128,41 @@ export class TagLevelsService {
     });
   }
 
-  /** 저장 상태. 하나도 없는데 통과 기록이 있으면 전체 기록으로 만든다 */
+  /** 전체 숙련도 (모든 통과 기록, 태그 숙련도와 같은 식) */
+  async overall(
+    userId: string,
+    now = new Date(),
+  ): Promise<OverallLevelResponse> {
+    const [rows, onboarding] = await Promise.all([
+      this.loadStates(userId),
+      this.prisma.userOnboarding.findUnique({
+        where: { userId },
+        select: { temperature: true },
+      }),
+    ]);
+    const row = rows.find((r) => r.tagId === ALL_TAG_ID);
+    const state = row ? toState(row) : undefined;
+    const base = onboarding?.temperature ?? null;
+    return OverallLevelResponse.from(
+      levelFrom(state, base, now),
+      base,
+      onboardingShare(state),
+    );
+  }
+
+  /** ALL 행이 있으면 통과 기록이 반영된 사용자다 */
+  private async isInitialized(tx: Tx, userId: string): Promise<boolean> {
+    const all = await tx.userTagLevel.findUnique({
+      where: { userId_tagId: { userId, tagId: ALL_TAG_ID } },
+      select: { tagId: true },
+    });
+    return all !== null;
+  }
+
+  /** 저장 상태. ALL 행이 없는데 통과 기록이 있으면 전체 기록으로 만든다 */
   private async loadStates(userId: string): Promise<UserTagLevel[]> {
     const rows = await this.prisma.userTagLevel.findMany({ where: { userId } });
-    if (rows.length > 0) return rows;
+    if (rows.some((r) => r.tagId === ALL_TAG_ID)) return rows;
     const solved = await this.prisma.attempt.findFirst({
       where: { userId, result: 'solved' },
       select: { id: true },
@@ -136,7 +172,7 @@ export class TagLevelsService {
       await this.lock(tx, userId);
       // 기다리는 동안 다른 요청이 만들었을 수 있다
       const again = await tx.userTagLevel.findMany({ where: { userId } });
-      if (again.length > 0) return again;
+      if (again.some((r) => r.tagId === ALL_TAG_ID)) return again;
       await this.rebuildInTx(tx, userId);
       return tx.userTagLevel.findMany({ where: { userId } });
     });
@@ -154,7 +190,7 @@ export class TagLevelsService {
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
-    const states = rebuild(attempts);
+    const states = rebuild(attempts.map(withAll));
     const existing = await this.existingTagIds(tx, [...states.keys()]);
     await tx.userTagLevel.deleteMany({ where: { userId } });
     await tx.userTagLevel.createMany({
@@ -164,12 +200,16 @@ export class TagLevelsService {
     });
   }
 
+  /** ids 중 저장할 id: 지금 있는 태그와 ALL */
   private async existingTagIds(tx: Tx, ids: string[]): Promise<Set<string>> {
-    if (ids.length === 0) return new Set();
-    const tags = await tx.tag.findMany({
-      where: { id: { in: ids } },
-      select: { id: true },
-    });
-    return new Set(tags.map((t) => t.id));
+    const tagIds = ids.filter((id) => id !== ALL_TAG_ID);
+    const tags =
+      tagIds.length === 0
+        ? []
+        : await tx.tag.findMany({
+            where: { id: { in: tagIds } },
+            select: { id: true },
+          });
+    return new Set([ALL_TAG_ID, ...tags.map((t) => t.id)]);
   }
 }

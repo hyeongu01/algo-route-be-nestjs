@@ -60,10 +60,16 @@ export class CmsTagsService {
     }
   }
 
-  /** 지우면 붙어 있던 문제에서도 빠진다 (문제는 남는다) */
+  /**
+   * 지우면 붙어 있던 문제에서도 빠진다 (문제는 남는다).
+   * 사용자 숙련도의 이 태그 행도 지운다 (user_tag_level 은 전체 숙련도 행 때문에 tag 외래 키가 없다)
+   */
   async remove(id: string): Promise<void> {
     try {
-      await this.prisma.tag.delete({ where: { id } });
+      await this.prisma.$transaction([
+        this.prisma.userTagLevel.deleteMany({ where: { tagId: id } }),
+        this.prisma.tag.delete({ where: { id } }),
+      ]);
     } catch (error) {
       if (isRecordNotFound(error)) throw tagNotFound();
       throw error;

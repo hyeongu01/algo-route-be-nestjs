@@ -14,6 +14,8 @@
  *
  * 전체 기록으로 다시 만들 때(rebuild)도 기록을 시간순으로 applySolve 에 넣으므로
  * 이어서 갱신한 값과 같다.
+ *
+ * 전체 숙련도는 모든 통과 기록에 붙는 가상의 태그 ALL_TAG_ID 로 같은 식을 쓴다 (withAll).
  */
 
 import { kstDay } from '@/common/utils/kst-date.js';
@@ -37,6 +39,14 @@ export const TAG_LEVEL_PARAMS: Readonly<TagLevelParams> = {
   onboardingWeight: 2,
   defaultOnboarding: 30,
 };
+
+/** 전체 숙련도에 쓰는 가상의 태그 id (ULID 형식이지만 만들어지지 않는 값) */
+export const ALL_TAG_ID = '0'.repeat(26);
+
+/** 기록의 태그에 ALL 을 더한다 (전체 숙련도도 같은 상태로 갱신하려고) */
+export function withAll<T extends { tagIds: string[] }>(snapshot: T): T {
+  return { ...snapshot, tagIds: [...snapshot.tagIds, ALL_TAG_ID] };
+}
 
 /** 태그 하나의 저장 상태 */
 export interface TagLevelState {
@@ -179,6 +189,15 @@ export function rebuild(
   return states;
 }
 
+/** 온보딩 비중 α = c / (c + 센 문제 수), 0~1. 상태가 없으면 1 */
+export function onboardingShare(
+  state: TagLevelState | undefined,
+  params: TagLevelParams = TAG_LEVEL_PARAMS,
+): number {
+  const n = state?.solvedCount ?? 0;
+  return params.onboardingWeight / (params.onboardingWeight + n);
+}
+
 /** 저장 상태로 now 시점의 레벨을 계산한다. 상태가 없거나 센 문제가 없으면 온보딩 레벨 */
 export function levelFrom(
   state: TagLevelState | undefined,
@@ -192,7 +211,6 @@ export function levelFrom(
   const f = decayFactor(state.day, kstDay(now), params);
   const k = params.baseWeight;
   const recordLevel = (state.sum * f + k * base) / (state.weight * f + k);
-  const alpha =
-    params.onboardingWeight / (params.onboardingWeight + state.solvedCount);
+  const alpha = onboardingShare(state, params);
   return clampLevel(alpha * base + (1 - alpha) * recordLevel);
 }

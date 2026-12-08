@@ -1,6 +1,9 @@
 import { addDays, kstDay } from '@/common/utils/kst-date.js';
 import {
+  ALL_TAG_ID,
   applySolve,
+  onboardingShare,
+  withAll,
   levelFrom,
   rebuild,
   type SolvedAttempt,
@@ -166,5 +169,26 @@ describe('tag level', () => {
       expect(levelFrom(stored.get(tagId), 40, now)).toBeCloseTo(expected, 6);
       expect(levelFrom(rebuilt.get(tagId), 40, now)).toBeCloseTo(expected, 6);
     }
+  });
+});
+
+describe('전체 숙련도 (ALL)', () => {
+  it('withAll 로 모든 기록이 ALL 에 들어가고, 같은 문제 재통과도 한 번만 센다', () => {
+    const states = rebuild(
+      [
+        solve({ problemId: 'x', tagIds: ['dp'], createdAt: daysAgo(3) }),
+        solve({ problemId: 'x', tagIds: ['dp'] }),
+        solve({ tagIds: ['greedy'] }),
+        solve({ tagIds: [] }),
+      ].map(withAll),
+    );
+    expect(states.get(ALL_TAG_ID)?.solvedCount).toBe(3);
+    expect(states.get('dp')?.solvedCount).toBe(1);
+  });
+
+  it('온보딩 비중 α = 2/(2+n), 기록이 없으면 1', () => {
+    expect(onboardingShare(undefined)).toBe(1);
+    const states = rebuild(solvedN(3).map(withAll));
+    expect(onboardingShare(states.get(ALL_TAG_ID))).toBeCloseTo(0.4, 5);
   });
 });
