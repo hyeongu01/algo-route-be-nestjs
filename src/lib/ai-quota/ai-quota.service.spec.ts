@@ -3,50 +3,9 @@ import { RedisService } from '@/lib/redis/redis.service.js';
 import { aiQuotaConfig } from './ai-quota.config.js';
 import { AiQuotaExceededException } from './ai-quota-exceeded.exception.js';
 import { AiQuotaModule } from './ai-quota.module.js';
-import { CONSUME_SCRIPT, REFUND_SCRIPT } from './ai-quota.scripts.js';
+import { CONSUME_SCRIPT } from './ai-quota.scripts.js';
+import { fakeRedis } from './fake-redis.testing.js';
 import { AiQuotaService } from './ai-quota.service.js';
-
-type EvalOptions = { keys: string[]; arguments: string[] };
-
-function fakeRedis() {
-  const hashes = new Map<string, Map<string, number>>();
-  const expirations = new Map<string, number>();
-
-  return {
-    expirations,
-    hGet: vi.fn(async (key: string, feature: string) => {
-      const used = hashes.get(key)?.get(feature);
-      return used === undefined ? null : String(used);
-    }),
-    eval: vi.fn(async (script: string, options: EvalOptions) => {
-      const [key] = options.keys;
-      const [feature, limit, ttl] = options.arguments;
-      const hash = hashes.get(key) ?? new Map<string, number>();
-      const used = hash.get(feature) ?? 0;
-
-      if (script === CONSUME_SCRIPT) {
-        hashes.set(key, hash);
-        hash.set(feature, used + 1);
-        if (!expirations.has(key)) {
-          expirations.set(key, Date.now() + Number(ttl) * 1000);
-        }
-        if (used + 1 > Number(limit)) {
-          hash.set(feature, used);
-          return 0;
-        }
-        return 1;
-      }
-
-      if (script === REFUND_SCRIPT) {
-        if (used <= 0) return 0;
-        hash.set(feature, used - 1);
-        return used - 1;
-      }
-
-      throw new Error('Unknown quota script');
-    }),
-  };
-}
 
 describe(AiQuotaService.name, () => {
   let client: ReturnType<typeof fakeRedis>;
@@ -109,6 +68,15 @@ describe(AiQuotaService.name, () => {
     vi.setSystemTime(createdAt + 1);
     await service.consume('analysis', 'u1');
     expect(client.expirations.get(key)).toBe(createdAt + 108_000_000);
+  });
+
+  it('status reports limit, remaining and the next UTC midnight', async () => {
+    await service.consume('recommend', 'u1');
+    await expect(service.status('recommend', 'u1')).resolves.toEqual({
+      limit: 2,
+      remaining: 1,
+      resetAt: Date.UTC(2027, 0, 1),
+    });
   });
 
   it('tracks each feature and user independently', async () => {

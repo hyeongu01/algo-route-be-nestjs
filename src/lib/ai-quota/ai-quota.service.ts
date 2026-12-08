@@ -64,6 +64,23 @@ export class AiQuotaService {
     return Math.max(0, this.limits[feature] - Number(used ?? 0));
   }
 
+  /** 오늘 한도, 남은 횟수, 리셋 시각(다음 UTC 자정, epoch ms) */
+  async status(
+    feature: AiQuotaFeature,
+    userId: string,
+  ): Promise<{ limit: number; remaining: number; resetAt: number }> {
+    const now = new Date();
+    return {
+      limit: this.limits[feature],
+      remaining: await this.remaining(feature, userId),
+      resetAt: Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() + 1,
+      ),
+    };
+  }
+
   async withQuota<T>(
     feature: AiQuotaFeature,
     userId: string,
