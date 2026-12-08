@@ -33,6 +33,8 @@ const attempt = (over: Partial<AttemptWithAnalysis>): AttemptWithAnalysis => ({
   memo: '',
   seconds: null,
   blocker: null,
+  temperature: 1,
+  tagIds: ['t1'],
   createdAt: at('2026-12-05T00:00:00Z'),
   aiAnalysis: null,
   ...over,

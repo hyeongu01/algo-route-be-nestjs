@@ -25,6 +25,7 @@ import type {
 } from './type/problem.response.type.js';
 import { Paginated } from '@/common/pagination/paginated.js';
 import { tagsWhere } from '@/lib/problem/tag-filter.query.js';
+import { TagLevelsService } from '@/module/api/tag-levels/tag-levels.service.js';
 
 const ORDER_BY: Record<
   ProblemListQuery['sort'],
@@ -46,7 +47,10 @@ const TAGS = {
 
 @Injectable()
 export class ProblemsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tagLevels: TagLevelsService,
+  ) {}
 
   /** userId: 로그인 사용자. 있으면 문제마다 내 풀이 상태를 붙인다 */
   async list(
@@ -118,27 +122,56 @@ export class ProblemsService {
     );
   }
 
-  /** 내 풀이 기록을 남긴다. 목록·상세의 my 는 기록에서 계산하므로 바로 반영된다 */
+  /**
+   * 내 풀이 기록을 남긴다. 목록·상세의 my 는 기록에서 계산하므로 바로 반영된다.
+   * 지금 문제의 온도·태그를 기록에 스냅샷으로 남긴다 (나중에 CMS 가 바꿔도 기록은 그대로).
+   * 통과 기록이면 같은 트랜잭션에서 태그별 숙련도를 갱신한다.
+   */
   async createAttempt(
     platform: Platform,
     externalId: string,
     userId: string,
     body: CreateAttemptBody,
   ): Promise<AttemptResponse> {
-    const problemId = await this.findProblemId(platform, externalId);
-
-    const attempt = await this.prisma.attempt.create({
-      data: {
-        userId,
-        problemId,
-        result: body.result,
-        language: body.language,
-        code: body.code,
-        memo: body.memo ?? '',
-        seconds: body.seconds ?? null,
-        blocker: body.blocker ?? null,
+    const problem = await this.prisma.problem.findUnique({
+      where: { platform_externalId: { platform, externalId } },
+      select: {
+        id: true,
+        temperature: true,
+        tags: { select: { tagId: true }, orderBy: { tagId: 'asc' } },
       },
     });
+    if (!problem) throw new NotFoundException('문제를 찾을 수 없습니다');
+
+    const data = {
+      userId,
+      problemId: problem.id,
+      temperature: problem.temperature,
+      tagIds: problem.tags.map((t) => t.tagId),
+      result: body.result,
+      language: body.language,
+      code: body.code,
+      memo: body.memo ?? '',
+      seconds: body.seconds ?? null,
+      blocker: body.blocker ?? null,
+    };
+
+    // 실패는 숙련도에 넣지 않는다
+    const attempt =
+      data.result !== 'solved'
+        ? await this.prisma.attempt.create({ data })
+        : await this.prisma.$transaction(async (tx) => {
+            await this.tagLevels.lock(tx, userId);
+            // 같은 문제의 이전 최근 통과: 그 기여분을 빼고 새 기록을 더한다
+            const previous = await tx.attempt.findFirst({
+              where: { userId, problemId: problem.id, result: 'solved' },
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              select: { temperature: true, tagIds: true, createdAt: true },
+            });
+            const created = await tx.attempt.create({ data });
+            await this.tagLevels.onSolved(tx, userId, created, previous);
+            return created;
+          });
     // 방금 만든 기록이라 분석은 아직 없다
     return toAttempt({ ...attempt, aiAnalysis: null });
   }

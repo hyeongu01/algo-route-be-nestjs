@@ -14,7 +14,6 @@ import type {
   MyProblemStatusResponse,
   ProblemDetailResponse,
   ProblemListItemResponse,
-  ProblemSummaryResponse,
 } from './type/problem.response.type.js';
 
 export type ProblemWithTags = Problem & { tags: { tag: Tag }[] };
@@ -47,9 +46,10 @@ export function toMyStatus(
 }
 
 /** 목록·상세 공통 필드 (my 제외). AI 추천 응답에도 쓴다 */
-export function toProblemSummary(
-  problem: ProblemWithTags,
-): ProblemSummaryResponse {
+/** ProblemSummaryResponse 와 같은 모양 (클래스가 아닌 평범한 객체라 펼쳐 쓸 수 있다) */
+export type ProblemSummary = Omit<ProblemListItemResponse, 'my'>;
+
+export function toProblemSummary(problem: ProblemWithTags): ProblemSummary {
   return {
     id: problem.id,
     platform: problem.platform,

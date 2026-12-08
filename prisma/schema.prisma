@@ -59,6 +59,7 @@ model User {
   preference       UserPreference?
   boardQuestions   BoardQuestion[]
   boardAnswers     BoardAnswer[]
+  tagLevels        UserTagLevel[]
 
   @@map("user")
 }
@@ -120,7 +121,8 @@ model Tag {
   /// 예: 슬라이딩 윈도우
   name String
 
-  problems ProblemTag[]
+  problems   ProblemTag[]
+  userLevels UserTagLevel[]
 
   @@map("tag")
 }
@@ -152,18 +154,22 @@ enum Language {
 
 /// 풀이 기록 1건. 사용자가 외부 사이트에서 푼 뒤 남긴다. AI 분석 결과는 AttemptAnalysis 에 둔다.
 model Attempt {
-  id        String        @id @default(ulid()) @db.Char(26)
-  userId    String        @map("user_id") @db.Char(26)
-  problemId String        @map("problem_id") @db.Char(26)
-  result    AttemptResult
-  language  Language
-  code      String
-  memo      String        @default("")
+  id          String        @id @default(ulid()) @db.Char(26)
+  userId      String        @map("user_id") @db.Char(26)
+  problemId   String        @map("problem_id") @db.Char(26)
+  result      AttemptResult
+  language    Language
+  code        String
+  memo        String        @default("")
   /// 풀이에 걸린 시간 (초)
-  seconds   Int?
+  seconds     Int?
   /// 실패했을 때 막힌 지점 (예: "시간 초과")
-  blocker   String?
-  createdAt DateTime      @default(now()) @map("created_at")
+  blocker     String?
+  /// 기록할 때의 문제 온도 (스냅샷). CMS 가 문제 온도를 바꿔도 그대로다. 숙련도 계산에 쓴다 (DB CHECK 0~100)
+  temperature Int           @db.SmallInt
+  /// 기록할 때의 문제 태그 id (스냅샷). 태그 이름이 바뀌어도 같은 태그, 지워진 태그 id 는 무시한다
+  tagIds      String[]      @map("tag_ids") @db.Char(26)
+  createdAt   DateTime      @default(now()) @map("created_at")
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// 풀이 기록이 있는 문제는 지울 수 없다 (사용자 기록이 함께 사라지지 않게)
@@ -211,6 +217,30 @@ model TemperatureVote {
   /// 문제별 집계 (CMS 감사)
   @@index([problemId])
   @@map("temperature_vote")
+}
+
+/// 사용자의 태그별 숙련도 상태 (src/lib/problem/tag-level.ts). 통과 기록을 남길 때 이어서 갱신하고,
+/// 조회할 때는 day 부터 지난 날만큼 감쇠해 레벨을 계산한다. 계산 값을 바꾸면 전체 기록으로 다시 만든다
+model UserTagLevel {
+  userId       String   @map("user_id") @db.Char(26)
+  tagId        String   @map("tag_id") @db.Char(26)
+  /// Σ wᵢ·sᵢ (day 기준 감쇠 반영, sᵢ = 기록할 때의 온도)
+  sum          Float
+  /// Σ wᵢ (day 기준 감쇠 반영)
+  weight       Float
+  /// 센 문제 수 (문제당 최근 통과 하나)
+  solvedCount  Int      @map("solved_count")
+  /// sum·weight 의 기준 날짜 (KST)
+  day          DateTime @db.Date
+  /// 이 태그로 마지막 통과한 시각
+  lastSolvedAt DateTime @map("last_solved_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([userId, tagId])
+  @@index([tagId])
+  @@map("user_tag_level")
 }
 
 /// 온보딩 결과 (초기 온도). 사용자당 하나, 다시 하면 덮어쓴다

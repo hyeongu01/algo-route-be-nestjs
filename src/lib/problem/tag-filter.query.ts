@@ -8,7 +8,7 @@ export const TAGS_MATCHES = ['all', 'any'] as const;
 export type TagsMatch = (typeof TAGS_MATCHES)[number];
 
 /** tags=a&tags=b 와 tags=a,b 를 모두 받는다 */
-const toStringArray = ({ value }: { value: unknown }): unknown => {
+export const toStringArray = ({ value }: { value: unknown }): unknown => {
   const list = Array.isArray(value) ? value : [value];
   return list
     .flatMap((v) => (typeof v === 'string' ? v.split(',') : [v]))
