@@ -85,9 +85,8 @@ export function toDetail(
       })
     : null;
   return {
+    // summary·constraints 는 AI 풀이 평가 문맥이라 내보내지 않는다
     ...toProblemSummary(problem),
-    summary: problem.summary,
-    constraints: problem.constraints,
     my,
   };
 }

@@ -92,12 +92,12 @@ describe('toListItem', () => {
 });
 
 describe('toDetail', () => {
-  it('요약·제한과 내 기록 전체를 담는다', () => {
+  it('내 기록 전체를 담고, AI 평가 문맥(summary·constraints)은 내보내지 않는다', () => {
     const detail = toDetail(leetcode, [
       attempt({ id: 'a2', result: 'solved', seconds: 300 }),
     ]);
-    expect(detail.summary).toBe('0을 뒤로 옮긴다');
-    expect(detail.constraints).toBe('1 ≤ n ≤ 10^4');
+    expect(detail).not.toHaveProperty('summary');
+    expect(detail).not.toHaveProperty('constraints');
     expect(detail.my?.status).toBe('solved');
     expect(detail.my?.attempts).toEqual([
       expect.objectContaining({ id: 'a2', result: 'solved', seconds: 300 }),

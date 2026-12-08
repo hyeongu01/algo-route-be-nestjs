@@ -95,9 +95,11 @@ model Problem {
   url         String
   /// 서비스 난이도(온도) 0~100, 높을수록 어렵다. 관리자가 정한다 (DB CHECK)
   temperature Int      @db.SmallInt
-  /// 우리가 쓴 문제 요약 (원문 복사 금지). AI 평가 문맥
+  /// AI 풀이 평가(분석)에 넣는 문제 요약. 사용자에게 노출하지 않는다 (CMS 에서만 읽고 쓴다).
+  /// 우리가 쓴다. 원문 복사 금지, 풀이·힌트 금지
   summary     String?
-  /// 입력 제한 (예: "1 ≤ n ≤ 10^4"). AI 가 시간복잡도를 평가하는 기준
+  /// AI 풀이 평가(분석)에 넣는 입력 제한, 한 줄에 하나 (예: "1 ≤ n ≤ 10^4"). 시간복잡도 평가 기준.
+  /// 사용자에게 노출하지 않는다 (CMS 에서만 읽고 쓴다)
   constraints String?
 
   createdAt DateTime @default(now()) @map("created_at")

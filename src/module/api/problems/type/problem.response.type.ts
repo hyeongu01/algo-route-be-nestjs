@@ -132,22 +132,10 @@ export class MyProblemRecordResponse extends MyProblemStatusResponse {
   attempts: AttemptResponse[];
 }
 
+/**
+ * 문제 상세. 문제의 summary·constraints 는 AI 풀이 평가 문맥이라 사용자 응답에 넣지 않는다
+ */
 export class ProblemDetailResponse extends ProblemListItemResponse {
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    description: '문제 요약 (원문 아님)',
-  })
-  summary: string | null;
-
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    description: '입력 제한',
-    example: '1 ≤ n ≤ 10^4',
-  })
-  constraints: string | null;
-
   @ApiProperty({
     type: MyProblemRecordResponse,
     nullable: true,
