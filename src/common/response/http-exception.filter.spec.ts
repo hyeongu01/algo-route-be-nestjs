@@ -2,6 +2,8 @@ import {
   type ArgumentsHost,
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -68,6 +70,19 @@ describe('HttpExceptionFilter', () => {
     expect(setup().body(exception).error).toEqual({
       name: 'BadRequestException',
       details: ['email must be an email'],
+    });
+  });
+
+  it('예외가 담은 details 객체는 error.details 로', () => {
+    const details = { feature: 'recommend', limit: 5, remaining: 0 };
+    const exception = new HttpException(
+      { message: '한도 초과', errorCode: 'AI_QUOTA_EXCEEDED', details },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+    expect(setup().body(exception).error).toEqual({
+      name: 'HttpException',
+      code: 'AI_QUOTA_EXCEEDED',
+      details,
     });
   });
 
