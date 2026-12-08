@@ -155,7 +155,8 @@ export class MyStatsResponse {
 
   @ApiProperty({
     type: [MonthlyCountResponse],
-    description: '첫 통과 월별 문제 수, 오래된 달부터. 0인 달은 없음',
+    description:
+      '최근 6개월(이번 달 포함, KST) 첫 통과 문제 수. 항상 6개, 오래된 달부터. 푼 문제가 없는 달은 0',
   })
   monthly: MonthlyCountResponse[];
 
