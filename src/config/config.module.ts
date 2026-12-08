@@ -7,6 +7,7 @@ import { redisConfig } from '@/config/namespace/redis.config.js';
 import { authConfig } from '@/config/namespace/auth.config.js';
 import { corsConfig } from '@/config/namespace/cors.config.js';
 import { adminConfig } from '@/config/namespace/admin.config.js';
+import { llmConfig } from './namespace/llm.config.js';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { adminConfig } from '@/config/namespace/admin.config.js';
         authConfig,
         corsConfig,
         adminConfig,
+        llmConfig,
       ],
       validate,
     }),

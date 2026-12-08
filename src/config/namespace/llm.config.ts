@@ -7,8 +7,8 @@ export enum LlmProvider {
 }
 
 export const llmConfig = registerAs('llm', () => ({
-  provider: process.env.LLM_PROVIDER as LlmProvider,
-  anthropicApiKey: process.env.ANTHROUTIC_API_KEY,
+  provider: process.env.LLM_PROVIDER as LlmProvider | undefined,
+  anthropicApiKey: process.env.ANTHROPIC_API_KEY,
   openaiApiKey: process.env.OPENAI_API_KEY,
   openrouterApiKey: process.env.OPENROUTER_API_KEY,
 }));
